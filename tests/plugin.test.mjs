@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+const bundle = readFileSync('main.js', 'utf8');
+const note = readFileSync('fixtures/observatoire.md', 'utf8');
+
+function setup() {
+	const state = { storage: new Map(), draws: 0, notices: [], writes: 0 };
+	const module = {};
+	class Plugin {
+		register(fn) { state.stop = fn; }
+		registerEvent() {}
+		addCommand(command) { state.toggle = command.callback; }
+	}
+	class Notice {
+		constructor(message) { state.notices.push(message); }
+	}
+	runInNewContext(bundle, {
+		module,
+		require(name) {
+			assert.equal(name, 'obsidian');
+			return { Plugin, Notice, MarkdownView: class {} };
+		},
+		ResizeObserver: class { observe() {} disconnect() {} },
+	});
+	const page = {
+		clientWidth: 640, clientHeight: 480, scrollHeight: 960, scrollLeft: 0, scrollTop: 120,
+		win: { getComputedStyle: () => ({ fontSize: '16px' }) },
+		addEventListener() {}, removeEventListener() {},
+		ownerDocument: { createElement: () => ({
+			getContext: () => ({
+				scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() { state.draws++; },
+			}),
+			setPointerCapture() {}, getBoundingClientRect: () => ({ left: 5, top: 10 }),
+			remove() { state.canvas = null; },
+		}) },
+	};
+	state.view = {
+		file: { path: 'observatoire.md', stat: { size: note.length, mtime: 42 } },
+		getMode: () => 'preview',
+		contentEl: { querySelector: () => page, appendChild(canvas) { state.canvas = canvas; } },
+	};
+	const plugin = new module.exports.default();
+	plugin.app = {
+		workspace: { on() {}, getActiveViewOfType: () => state.view },
+		vault: { on() {}, offref() {} },
+		loadLocalStorage: key => structuredClone(state.storage.get(key)),
+		saveLocalStorage(key, data) {
+			if (state.full) throw Error('Quota');
+			state.storage.set(key, structuredClone(data));
+			state.writes++;
+		},
+	};
+	plugin.onload();
+	state.trace = (pointerType = 'pen') => {
+		const event = { pointerType, pointerId: 1, clientX: 10, clientY: 20 };
+		state.canvas.onpointerdown(event);
+		state.canvas.onpointermove({ ...event, clientX: 20 });
+		state.canvas.onpointerup(event);
+	};
+	return state;
+}
+
+test('mobile bundle loads with only Obsidian and a simulated browser', () => {
+	assert.equal(JSON.parse(readFileSync('manifest.json')).isDesktopOnly, false);
+	const s = setup();
+	s.view.getMode = () => 'source';
+	s.toggle();
+	assert.equal(s.notices.length, 1);
+	assert.equal(s.writes, 0);
+});
+
+test('only pen strokes persist, with scroll offset, then replay on reopen', () => {
+	const s = setup();
+	s.toggle();
+	s.trace('touch');
+	assert.equal(s.writes, 0);
+	s.trace();
+	assert.equal(s.writes, 1);
+	const data = [...s.storage.values()][0];
+	assert.deepEqual(data.strokes, [[[5,130],[15,130],[5,130]]]);
+	assert.ok(!JSON.stringify(data).includes('Sélène'));
+	s.toggle();
+	assert.equal(s.canvas, null);
+	s.draws = 0;
+	s.toggle();
+	assert.equal(s.draws, 1);
+	s.stop();
+	assert.equal(s.canvas, null);
+});
+
+test('changed note keeps old ink without displaying or overwriting it', () => {
+	const s = setup();
+	s.toggle();
+	s.trace();
+	s.toggle();
+	s.view.file.stat.mtime++;
+	s.toggle();
+	assert.equal(s.canvas, null);
+	assert.equal(s.notices.length, 1);
+	assert.equal(s.writes, 1);
+});
+
+test('storage failure closes overlay and warns', () => {
+	const s = setup();
+	s.full = true;
+	s.toggle();
+	s.trace();
+	assert.equal(s.canvas, null);
+	assert.equal(s.notices.length, 1);
+	assert.equal(s.writes, 0);
+});

@@ -1,11 +1,9 @@
 {
-	"id": "sample-plugin",
-	"name": "Sample Plugin",
-	"version": "1.0.0",
-	"minAppVersion": "1.0.0",
-	"description": "Demonstrates some of the capabilities of the Obsidian API.",
-	"author": "Obsidian",
-	"authorUrl": "https://obsidian.md",
-	"fundingUrl": "https://obsidian.md/pricing",
+	"id": "local-markdown-ink",
+	"name": "Local Markdown Ink",
+	"version": "0.0.1",
+	"minAppVersion": "1.8.7",
+	"description": "Draw local pen strokes over a Markdown note in reading view.",
+	"author": "AntoinePEREDERII",
 	"isDesktopOnly": false
 }
