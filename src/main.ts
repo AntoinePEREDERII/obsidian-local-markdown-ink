@@ -7,37 +7,40 @@ export default class LocalInk extends Plugin {
 		const workspace = this.app.workspace;
 		let active: MarkdownView | undefined;
 		let path: string | undefined;
-		let detach: (() => void) | undefined;
+		let overlay: ReturnType<typeof attachInk> | undefined;
 		let writing = false;
 		let unloaded = false;
 		let frame: number | undefined;
 		const stop = () => {
-			detach?.();
-			detach = undefined;
+			overlay?.detach();
+			overlay = undefined;
 			active = undefined;
 			writing = false;
 		};
-		const update = (toggle = false) => {
+		const update = (action: 'refresh' | 'toggle' | 'palette' = 'refresh') => {
 			if (unloaded) return;
 			const view = workspace.getActiveViewOfType(MarkdownView);
 			if (!view?.file || view.getMode() !== 'preview') {
 				stop();
-				if (toggle) new Notice('Open a Markdown note in reading view.');
+				if (action !== 'refresh') new Notice('Open a Markdown note in reading view.');
 				return;
 			}
 			const same = active === view && path === view.file.path;
-			if (same && !toggle) return;
-			const enable = toggle && !(same && writing);
+			if (same && action === 'refresh') return;
+			if (same && writing && action === 'palette') {
+				overlay?.togglePalette();
+				return;
+			}
+			const enable = action !== 'refresh' && !(same && writing);
 			stop();
 			try {
-				detach = attachInk(this.app, view, view.file, stop, enable, () => update(true));
-				if (!detach) return;
+				overlay = attachInk(this.app, view, view.file, stop, enable, () => update('toggle'));
 				active = view;
 				path = view.file.path;
 				writing = enable;
 			} catch (error) {
 				if (error instanceof InkError) new Notice(error.message, 9000);
-				else if (toggle) new Notice('Cannot open local ink. Existing data left untouched.');
+				else if (action !== 'refresh') new Notice('Cannot open local ink. Existing data left untouched.');
 			}
 		};
 		// Let Obsidian mount the reading view before measuring its dimensions.
@@ -57,7 +60,9 @@ export default class LocalInk extends Plugin {
 		this.registerEvent(workspace.on('file-open', schedule));
 		this.registerEvent(workspace.on('layout-change', schedule));
 		workspace.onLayoutReady(schedule);
-		const toggle = () => update(true);
+		const toggle = () => update('toggle');
+		// Local iPadOS Shortcut entry point. Never interpret a URL as a file or tool command.
+		this.registerObsidianProtocolHandler('local-ink-palette', () => update('palette'));
 		this.addCommand({ id: 'toggle-ink', name: 'Toggle pen overlay', callback: toggle });
 		this.addRibbonIcon('pen-tool', 'Toggle pen overlay', toggle);
 	}

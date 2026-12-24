@@ -8,6 +8,10 @@ Les API [App.loadLocalStorage](https://docs.obsidian.md/Reference/TypeScript+API
 
 À la fin de chaque trait, le plugin réenregistre la série complète. Une erreur de stockage signalée interrompt le dessin avec un avertissement. Le quota est limité. Une modification de date ou de taille déclenche une recherche des ancrages. Une largeur ou une police différente, ou des données invalides, bloquent la relecture. La hauteur de défilement seule ne bloque plus la réouverture. Ce contrôle peut manquer un déplacement du contenu, notamment si un élément change de hauteur. Renommer ou supprimer la note laisse les données sous l’ancienne clé. La gomme Pixel conserve les coordonnées originales sous un masque. Trait retire les tracés touchés. Tout effacer vide la série de la note après confirmation, sans effacer sa clé ni garantir un effacement sécurisé. L’historique reste en mémoire pendant la séance de dessin. Pas de purge automatique. Une suppression des données de l’application peut perdre les traits.
 
+## Raccourci local facultatif
+
+Le plugin enregistre l’action `obsidian://local-ink-palette` auprès d’Obsidian. Toute application ou lien capable d’ouvrir cette URI peut demander l’affichage ou la réduction de la palette dans la note active en lecture. Le gestionnaire ignore les paramètres. Il ne choisit aucun fichier et ne sauvegarde ni ne supprime de trait. Le raccourci recommandé contient uniquement cette URI fixe, sans nom de coffre, chemin, texte ni donnée manuscrite. Les éventuels réglages de synchronisation de l’app Raccourcis dépendent du système.
+
 ## Réseau et sauvegardes
 
 Le code du plugin ne déclenche aucune requête réseau et n’intègre ni télémétrie ni service de synchronisation. Il ne relance pas le rendu Markdown. Obsidian, les ressources distantes des notes, d’autres extensions et le système peuvent avoir leur propre activité. Le téléchargement des outils de développement et la CI ne font pas partie de l’exécution du plugin.

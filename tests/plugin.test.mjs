@@ -13,6 +13,10 @@ function setup(storage = new Map()) {
 	class Plugin {
 		register(fn) { state.stop = fn; }
 		registerEvent() {}
+		registerObsidianProtocolHandler(name, handler) {
+			assert.equal(name, 'local-ink-palette');
+			state.squeeze = handler;
+		}
 		addRibbonIcon(icon, label, fn) { state.ribbon = fn; }
 		addCommand(command) { state.toggle = command.callback; }
 	}
@@ -435,4 +439,54 @@ test('unique block moves with markup, ambiguous block stays hidden across saves'
 	assert.equal(entry(s).strokes.length,0);
 	s.click('Annuler');
 	assert.equal(entry(s).styles.filter(style=>style.hidden).length,2);
+});
+
+test('palette URI starts drawing, folds and expands without losing color or undo history', () => {
+	const s = setup();
+	s.squeeze({action:'local-ink-palette'});
+	assert.equal(s.bar['data-collapsed'], 'false');
+	s.click('Surligneur');
+	s.click('Bleu');
+	s.trace();
+	const canvas = s.canvas;
+	s.squeeze({action:'local-ink-palette', file:'autre.md', command:'clear'});
+	assert.equal(s.bar['data-collapsed'], 'true');
+	assert.equal(s.writes, 1);
+	assert.equal(s.canvas, canvas);
+	s.trace();
+	assert.equal(entry(s).styles[1].color, 'Bleu');
+	assert.equal(entry(s).styles[1].highlight, true);
+	s.squeeze();
+	assert.equal(s.bar['data-collapsed'], 'false');
+	s.click('Annuler');
+	assert.equal(entry(s).strokes.length, 1);
+	s.click('Réduire');
+	s.click('Palette · Surligneur');
+	assert.equal(s.bar['data-collapsed'], 'false');
+	s.click('Terminer');
+	assert.equal(s.canvas.className, 'local-ink-reading');
+});
+
+test('squeeze leaves pen input alone, disarms clear and ignores non-reading views', () => {
+	const s = setup();
+	s.click('Annoter');
+	const e = {pointerType:'pen', pointerId: 7, clientX:10, clientY:30, preventDefault() {}};
+	s.canvas.onpointerdown(e);
+	s.squeeze();
+	assert.equal(s.bar['data-collapsed'], 'false');
+	s.canvas.onpointerup(e);
+	s.click('Gomme');
+	s.click('Tout effacer');
+	s.squeeze();
+	s.squeeze();
+	assert.ok(s.bar.children.some(el => el.textContent === 'Tout effacer'));
+	assert.equal(s.writes, 1);
+	s.view.getMode = () => 'source';
+	s.squeeze();
+	assert.equal(s.canvas, null);
+	assert.match(s.notices.at(-1), /reading view/);
+	s.stop();
+	s.view.getMode = () => 'preview';
+	s.squeeze();
+	assert.equal(s.canvas, null);
 });

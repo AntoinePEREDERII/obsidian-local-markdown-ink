@@ -126,3 +126,7 @@
 }
 .local-ink-tools button[hidden] { display: none; }
 .local-ink-tools:has(button:nth-child(3)[aria-pressed="true"]) .ink-dot { display: none; }
+
+.local-ink-tools[data-collapsed="true"] > button:not(.ink-fold):not(.ink-primary) {
+	display: none;
+}

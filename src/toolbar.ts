@@ -15,7 +15,14 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 		return el;
 	};
 	let previous: Exclude<Tool, 'Gomme'> = 'Stylo';
+	let collapsed = false;
 	const state = {
+		togglePalette: () => {
+			if (!writing || busy()) return;
+			resetClear();
+			collapsed = !collapsed;
+			showMode();
+		},
 		cancelClear: () => { /* no pending action */ },
 		swap: () => { if (writing && !busy()) select(state.tool === 'Gomme' ? previous : 'Gomme'); },
 		bar, width: 2, pixels: false, tool: 'Stylo' as Tool, color: 'Rouge' as Color,
@@ -39,6 +46,7 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 		for (const el of erasers) el.hidden = tool !== 'Gomme';
 		if (tool !== 'Gomme') previous = tool;
 		state.tool = tool;
+		showMode();
 		if (tool !== 'Gomme') state.color = preferred[tool];
 		for (const [name, el] of choices) el.setAttribute('aria-pressed', String(name === tool));
 		for (const [name, el] of swatches) el.setAttribute('aria-pressed', String(name === state.color && tool !== 'Gomme'));
@@ -87,6 +95,13 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 		undo.disabled = !canUndo;
 		redo.disabled = !canRedo;
 	};
+	const fold = button('Réduire', state.togglePalette);
+	fold.className = 'ink-fold';
+	function showMode() {
+		bar.setAttribute('data-collapsed', String(collapsed));
+		fold.setAttribute('aria-expanded', String(!collapsed));
+		fold.textContent = collapsed ? 'Palette · ' + state.tool : 'Réduire';
+	}
 	button('Terminer', toggle).className = 'ink-primary';
 	select('Stylo');
 	return state;

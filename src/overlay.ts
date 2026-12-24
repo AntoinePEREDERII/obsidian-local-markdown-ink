@@ -24,7 +24,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	const tools = toolbar(page.ownerDocument, writing, toggle, history, () => pointer !== undefined, () => { if (strokes.length || hidden.length) commit([], undefined, []); });
 	if (!writing && !strokes.length) {
 		view.contentEl.appendChild(tools.bar);
-		return () => tools.bar.remove();
+		return { detach: () => tools.bar.remove(), togglePalette: tools.togglePalette };
 	}
 	const canvas = page.ownerDocument.createElement('canvas');
 	canvas.className = writing ? 'local-markdown-ink' : 'local-ink-reading';
@@ -243,7 +243,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	const modified = app.vault.on('modify', changed => {
 		if (changed === file) stop();
 	});
-	return () => {
+	const detach = () => {
 		cancelHold();
 		app.vault.offref(modified);
 		resize.disconnect();
@@ -254,4 +254,5 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		tools.bar.remove();
 		canvas.remove();
 	};
+	return { detach, togglePalette: tools.togglePalette };
 }
