@@ -1,7 +1,7 @@
 import { colors, type Color, type Tool } from './ink';
 
 export function toolbar(doc: Document, writing: boolean, toggle: () => void,
-	history: (redo: boolean) => void, busy: () => boolean) {
+	history: (redo: boolean) => void, busy: () => boolean, clear: () => void) {
 	const bar = doc.createElement('div');
 	bar.className = 'local-ink-tools';
 	bar.setAttribute('role', 'group');
@@ -16,8 +16,9 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 	};
 	let previous: Exclude<Tool, 'Gomme'> = 'Stylo';
 	const state = {
+		cancelClear: () => { /* no pending action */ },
 		swap: () => { if (writing && !busy()) select(state.tool === 'Gomme' ? previous : 'Gomme'); },
-		bar, tool: 'Stylo' as Tool, color: 'Rouge' as Color,
+		bar, width: 2, pixels: false, tool: 'Stylo' as Tool, color: 'Rouge' as Color,
 		sync: (_undo: boolean, _redo: boolean) => { /* Reading mode has no history. */ },
 	};
 	if (!writing) {
@@ -27,7 +28,15 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 	const choices = new Map<Tool, HTMLButtonElement>();
 	const preferred: Record<'Stylo' | 'Surligneur', Color> = { Stylo: 'Rouge', Surligneur: 'Jaune' };
 	const swatches = new Map<Color, HTMLButtonElement>();
+	const erasers: HTMLButtonElement[] = [];
+	let confirming = false;
+	const resetClear = () => {
+		confirming = false;
+		if (erasers[2]) erasers[2].textContent = 'Tout effacer';
+	};
 	const select = (tool: Tool) => {
+		resetClear();
+		for (const el of erasers) el.hidden = tool !== 'Gomme';
 		if (tool !== 'Gomme') previous = tool;
 		state.tool = tool;
 		if (tool !== 'Gomme') state.color = preferred[tool];
@@ -35,8 +44,31 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 		for (const [name, el] of swatches) el.setAttribute('aria-pressed', String(name === state.color && tool !== 'Gomme'));
 	};
 	for (const tool of ['Stylo', 'Surligneur', 'Gomme'] as const) {
-		choices.set(tool, button(tool, () => select(tool)));
+		choices.set(tool, button(tool, () => tool === 'Gomme' && state.tool === tool ? state.swap() : select(tool)));
 	}
+	const thickness = button('2 px', () => {
+		state.width = state.width === 2 ? 4 : state.width === 4 ? 1 : 2;
+		thickness.textContent = state.width + ' px';
+		select('Stylo');
+	});
+	thickness.title = 'Épaisseur du stylo';
+	const eraser = (pixels: boolean) => {
+		state.pixels = pixels;
+		resetClear();
+		erasers[0]?.setAttribute('aria-pressed', String(!pixels));
+		erasers[1]?.setAttribute('aria-pressed', String(pixels));
+	};
+	erasers.push(button('Trait', () => eraser(false)), button('Pixel', () => eraser(true)),
+		button('Tout effacer', () => {
+			if (confirming) {
+				clear();
+				resetClear();
+			} else {
+				confirming = true;
+				if (erasers[2]) erasers[2].textContent = 'Confirmer';
+			}
+		}));
+	eraser(false);
 	for (const color of Object.keys(colors) as Color[]) {
 		const el = button(color, () => {
 			const tool = state.tool === 'Gomme' ? previous : state.tool;
@@ -47,9 +79,11 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 		el.setAttribute('aria-label', color);
 		swatches.set(color, el);
 	}
+	state.cancelClear = resetClear;
 	const undo = button('Annuler', () => history(false));
 	const redo = button('Rétablir', () => history(true));
 	state.sync = (canUndo, canRedo) => {
+		resetClear();
 		undo.disabled = !canUndo;
 		redo.disabled = !canRedo;
 	};

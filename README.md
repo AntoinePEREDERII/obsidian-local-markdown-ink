@@ -1,6 +1,6 @@
 # Local Markdown Ink
 
-Version candidate 0.1.0 pour écrire au Pencil sur une note Markdown déjà affichée en mode lecture dans Obsidian. Le bouton plume du ruban ou la commande **Toggle pen overlay** active ou désactive l’écriture sur la partie visible. Chaque trait terminé est enregistré localement. Les traits compatibles réapparaissent automatiquement dans la note active en mode lecture.
+Prototype 0.2.0 pour écrire au Pencil sur une note Markdown déjà affichée en mode lecture dans Obsidian. Le bouton plume du ruban ou la commande **Toggle pen overlay** active ou désactive l’écriture sur la partie visible. Chaque trait terminé est enregistré localement. Les traits compatibles réapparaissent automatiquement dans la note active en mode lecture.
 
 **Validation de cette version sur iPad encore nécessaire.** Fermer la couche avant de faire défiler la note ou de suivre un lien. Le doigt ne dessine pas. Le changement de vue ferme la couche. Une modification de la note ou de sa mise en page peut rendre les traits inaccessibles. Utiliser uniquement des notes fictives.
 
@@ -12,11 +12,17 @@ En lecture, toucher **Annoter** en bas de la note active. Le cadre vert et le co
 
 - **Stylo** et **Surligneur** gardent chacun leur couleur pendant la séance. Six pastilles permettent de la changer.
 - **Double toucher à un doigt** sur la note pendant le dessin pour basculer entre le dernier outil et la gomme. Lever le Pencil avant le geste. Deux contacts rapprochés en 350 ms maximum. La couleur de l’outil est conservée.
-- **Gomme** retire les traits entiers touchés au lever du Pencil. Un geste peut en retirer plusieurs.
+- **Épaisseur** du stylo réglable avec le bouton **2 px** (2, 4, puis 1 px). La pression transmise par la vue module la largeur. Sans pression exploitable, la largeur de base est utilisée.
+- **Formes** avec le stylo ou le surligneur. Dessiner une ligne assez droite, un rectangle ou une ellipse fermée et maintenir la pointe environ 550 ms avant de la lever. Bouger de plus de 4 px pour reprendre le dessin libre. Les formes reconnues ont une largeur uniforme.
+- **Gomme** ouvre les choix. Toucher **Gomme** à nouveau avec la pointe pour revenir à l’outil précédent. **Trait** enlève les traits touchés. **Pixel** applique un masque de 12 px de diamètre aux traits traversés. Les traits masqués restent comptés. **Tout effacer** puis **Confirmer** vide les annotations de cette note, y compris les ancrages masqués. Annuler avant de terminer si nécessaire.
 - **Annuler** et **Rétablir** enregistrent le résultat localement. Les 50 dernières opérations sont disponibles pendant la séance. Un nouveau trait après annulation ferme la possibilité de rétablir les opérations annulées.
 - **Terminer** laisse les traits visibles et rend la navigation disponible. L’historique de la séance est libéré.
 
 Les anciens traits sont lus en rouge. Éviter de réécrire avec une ancienne version qui ne conserve pas les couleurs. Pour une mise à jour dans un coffre fictif existant, fermer Obsidian puis remplacer uniquement les trois fichiers du plugin dans son dossier. Conserver le coffre, le chemin du Markdown et le stockage local de l’application.
+
+## Quand la documentation change
+
+Sur une copie fictive, souligner une phrase, terminer, insérer un paragraphe au-dessus et rouvrir en lecture à largeur et police identiques. Les nouveaux traits peuvent suivre un titre, paragraphe, élément de liste, bloc de code ou ligne de tableau si ce bloc rendu reste unique, inchangé et de même hauteur. Le point de départ sert à choisir le bloc proche. Une note renommée, du texte réécrit, un passage répété ou un bloc hors du rendu peuvent empêcher la correspondance. Les traits incertains sont masqués et conservés. Une empreinte identique ne garantit pas la bonne position. Pas de connexion au dépôt distant.
 
 ## Construire et vérifier
 
@@ -40,9 +46,9 @@ Le [modèle officiel Obsidian](https://github.com/obsidianmd/obsidian-sample-plu
 3. En mode lecture, toucher **Annoter**, entourer Sélène au Pencil et poser la paume. Vérifier précision, latence, rejet du doigt, puis fermer la couche. Refaire après défilement. Vérifier aussi hors ligne.
 4. Quitter complètement Obsidian, rouvrir la même note en lecture sans toucher à la plume. Vérifier l’alignement. Contrôler que le Markdown est identique octet par octet, sans écriture dans le coffre ni requête attribuable au plugin.
 5. Vérifier le double toucher avec un doigt après un surlignage bleu. Gommer, annuler, rétablir, puis revenir au surligneur bleu par double toucher. Vérifier que la paume et deux points au stylet ne changent pas d’outil.
-6. Dans un essai distinct, changer l’orientation, puis insérer manuellement une ligne avant le titre. Vérifier le refus de relecture en cas de signature différente. Consigner les versions d’iPadOS, d’Obsidian et du Pencil et les éventuels décalages.
+6. Dans un essai distinct, changer l’orientation, puis insérer manuellement une ligne avant le titre. Vérifier le déplacement des traits ancrés et le masquage des traits ambigus. Consigner les versions d’iPadOS, d’Obsidian et du Pencil et les éventuels décalages.
 
-## Backlog V0.1
+## Backlog
 
 - Valider sur iPad le parcours Pencil, fermeture, rechargement et les contrôles de confidentialité ci-dessus.
 - Permettre le défilement au doigt et éprouver l’alignement après rotation, zoom et changement de police.
@@ -50,7 +56,7 @@ Le [modèle officiel Obsidian](https://github.com/obsidianmd/obsidian-sample-plu
 
 ## Si les traits ne réapparaissent pas
 
-Le cadre vert indique que le dessin est actif. Une variation de hauteur seule est tolérée à la réouverture. Si D3 signale une largeur différente, rétablir l’orientation et les volets d’origine puis relancer la commande. Si la police a changé, revenir au réglage précédent. En cas de changement de date ou de taille du fichier, les données restent masquées. Ne pas effacer le stockage de l’application.
+Le cadre vert indique que le dessin est actif. Une variation de hauteur seule est tolérée à la réouverture. Si D3 signale une largeur différente, rétablir l’orientation et les volets d’origine puis relancer la commande. Si la police a changé, revenir au réglage précédent. Après modification, les anciens traits sans ancrage peuvent rester masqués. Ne pas effacer le stockage de l’application.
 
 Le double toucher sur le corps du Pencil Pro et le pincement utilisent des API natives comme [UIPencilInteraction](https://developer.apple.com/documentation/uikit/uipencilinteraction). Aucun événement correspondant trouvé dans les interfaces publiques Obsidian et DOM utilisées ici. Le raccourci tactile se fait sur l’écran. Le bouton plume du ruban ou la commande **Toggle pen overlay** peut être associée à un raccourci clavier dans Obsidian.
 

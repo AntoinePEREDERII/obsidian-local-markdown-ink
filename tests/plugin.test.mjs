@@ -22,6 +22,8 @@ function setup(storage = new Map()) {
 	state.flush = () => state.frame?.();
 	runInNewContext(bundle, {
 		window: {
+			setTimeout(fn) { state.hold = fn; return 3; },
+			clearTimeout() { state.hold = null; },
 			requestAnimationFrame(fn) { state.frame = () => { state.frame = null; fn(); }; return 1; },
 			cancelAnimationFrame() { state.frame = null; },
 		},
@@ -33,6 +35,8 @@ function setup(storage = new Map()) {
 		ResizeObserver: class { constructor(fn) { state.resize = fn; } observe() {} disconnect() {} },
 	});
 	const page = {
+		querySelectorAll: () => state.blocks ?? [],
+		getBoundingClientRect: () => ({ left:5, top:10 }),
 		clientWidth: 640, clientHeight: 480, scrollHeight: 960, scrollLeft: 0, scrollTop: 120,
 		win: { getComputedStyle: () => ({ fontSize: '16px' }) },
 		addEventListener(name, fn) { state.events[name] = fn; }, removeEventListener(name) { delete state.events[name]; },
@@ -42,7 +46,7 @@ function setup(storage = new Map()) {
 		} : tag === 'span' ? {remove() { state.counter = null; }} : ({
 			addEventListener: page.addEventListener, removeEventListener: page.removeEventListener,
 			getContext: () => ({
-				scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() { state.draws++; },
+				save() {}, restore() {}, drawImage() {}, scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() { state.draws++; },
 			}),
 			setPointerCapture() {}, getBoundingClientRect: () => ({ left: 5, top: 10 }),
 			remove() { state.canvas = null; },
@@ -359,4 +363,76 @@ test('palm, long press, distant or slow taps and drag never activate eraser', ()
 	s.canvas.onpointerup({...e, timeStamp:2800});
 	assert.equal(s.bar.children.find(el=>el.textContent==='Stylo')['aria-pressed'], 'true');
 	assert.equal(s.writes,0);
+});
+
+function path(s, points, hold = false) {
+	const event = ([clientX, clientY, pressure]) => ({pointerType:'pen', pointerId:4,
+		clientX, clientY, pressure, preventDefault() {}});
+	s.canvas.onpointerdown(event(points[0]));
+	for (const point of points.slice(1)) s.canvas.onpointermove(event(point));
+	if (hold) s.hold();
+	s.canvas.onpointerup(event(points.at(-1)));
+}
+const entry = s => [...s.storage.values()][0];
+
+test('pen pressure, selectable width and hold recognition survive reload', () => {
+	const s = setup();
+	s.click('Annoter'); s.click('2 px');
+	path(s, [[20,40,.1],[40,41,.9],[70,40,.5]]);
+	const widths = entry(s).styles[0].widths;
+	assert.ok(widths[1] > widths[0]);
+	assert.equal(widths[2],4);
+	path(s, [[20,40],[40,41],[70,40]],true);
+	path(s, [[20,40],[80,40],[80,90],[20,90],[20,40]],true);
+	path(s, Array.from({length:25},(_,i)=>[100+40*Math.cos(i*Math.PI/12),100+20*Math.sin(i*Math.PI/12)]),true);
+	assert.deepEqual(entry(s).strokes.map(p=>p.length),[4,2,5,65]);
+	s.click('Terminer');
+	assert.equal(s.notices.length,0);
+	assert.ok(s.draws > 10);
+});
+
+test('pixel mask affects only crossed marks and survives reload, clear needs confirmation', () => {
+	const s = setup();
+	s.click('Annoter');
+	path(s, [[15,50],[150,50]]);
+	path(s, [[15,120],[150,120]]);
+	s.click('Gomme'); s.click('Pixel');
+	path(s, [[75,40],[75,60]]);
+	assert.equal(entry(s).styles[0].masks.length,1);
+	assert.equal(entry(s).styles[1].masks,undefined);
+	s.click('Terminer'); s.click('Annoter'); s.click('Gomme');
+	s.click('Tout effacer');
+	assert.equal(entry(s).strokes.length,2);
+	s.click('Confirmer');
+	assert.equal(entry(s).strokes.length,0);
+	s.click('Annuler');
+	assert.equal(entry(s).styles[0].masks.length,1);
+	s.click('Gomme');
+	assert.equal(s.bar.children.find(el=>el.textContent==='Stylo')['aria-pressed'],'true');
+});
+
+test('unique block moves with markup, ambiguous block stays hidden across saves', () => {
+	const s = setup();
+	const block = y => ({tagName:'P', textContent:'Lune fictive', getBoundingClientRect:()=>({left:5,top:y,height:22})});
+	s.blocks=[block(10)];
+	s.click('Annoter'); s.trace(); s.click('Terminer');
+	assert.ok(entry(s).styles[0].anchor);
+	assert.ok(!JSON.stringify(entry(s)).includes('Lune'));
+	s.view.file.stat.mtime++;
+	s.blocks=[block(90)];
+	s.click('Annoter');
+	s.trace();
+	assert.equal(entry(s).strokes[0][0][1],210);
+	s.click('Terminer');
+	s.blocks=[block(90),block(150)];
+	s.view.file.stat.mtime++;
+	s.click('Annoter');
+	assert.match(s.notices.at(-1),/masqués/);
+	s.trace();
+	assert.equal(entry(s).styles.filter(style=>style.hidden).length,2);
+	assert.equal(entry(s).strokes.length,3);
+	s.click('Gomme'); s.click('Tout effacer'); s.click('Confirmer');
+	assert.equal(entry(s).strokes.length,0);
+	s.click('Annuler');
+	assert.equal(entry(s).styles.filter(style=>style.hidden).length,2);
 });
