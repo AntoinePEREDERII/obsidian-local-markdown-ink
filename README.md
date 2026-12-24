@@ -1,6 +1,6 @@
 # Local Markdown Ink
 
-Prototype 0.2.0 pour écrire au Pencil sur une note Markdown déjà affichée en mode lecture dans Obsidian. Le bouton plume du ruban ou la commande **Toggle pen overlay** active ou désactive l’écriture sur la partie visible. Chaque trait terminé est enregistré localement. Les traits compatibles réapparaissent automatiquement dans la note active en mode lecture.
+Prototype 0.2.1 pour écrire au Pencil sur une note Markdown déjà affichée en mode lecture dans Obsidian. Le bouton plume du ruban ou la commande **Toggle pen overlay** active ou désactive l’écriture sur la partie visible. Chaque trait terminé est enregistré localement. Les traits compatibles réapparaissent automatiquement dans la note active en mode lecture.
 
 **Validation de cette version sur iPad encore nécessaire.** Fermer la couche avant de faire défiler la note ou de suivre un lien. Le doigt ne dessine pas. Le changement de vue ferme la couche. Une modification de la note ou de sa mise en page peut rendre les traits inaccessibles. Utiliser uniquement des notes fictives.
 
@@ -19,6 +19,17 @@ En lecture, toucher **Annoter** en bas de la note active. Le cadre vert et le co
 - **Terminer** laisse les traits visibles et rend la navigation disponible. L’historique de la séance est libéré.
 
 Les anciens traits sont lus en rouge. Éviter de réécrire avec une ancienne version qui ne conserve pas les couleurs. Pour une mise à jour dans un coffre fictif existant, fermer Obsidian puis remplacer uniquement les trois fichiers du plugin dans son dossier. Conserver le coffre, le chemin du Markdown et le stockage local de l’application.
+
+## Pincement du Pencil Pro via Raccourcis (expérimental)
+
+Le plugin reçoit une [URI locale Obsidian](https://docs.obsidian.md/Reference/TypeScript+API/Plugin/registerObsidianProtocolHandler). L’association au geste dépend des réglages proposés sur l’iPad. Tester d’abord avec le coffre fictif ouvert sur observatoire.md en mode lecture.
+
+1. Dans **Raccourcis**, créer un raccourci nommé **Palette Ink**. Ajouter l’action **URL** et saisir exactement `obsidian://local-ink-palette`.
+2. Ajouter **Ouvrir les URL**. Exécuter le raccourci une fois à la main. Obsidian doit passer en mode annotation avec la palette ouverte.
+3. Dans **Réglages → Apple Pencil → Pincement**, si l’option **Exécuter un raccourci** est disponible, sélectionner **Palette Ink**. Le libellé dépend de la langue et de la version d’iPadOS. Ce choix système peut remplacer l’action de pincement dans les autres apps et ouvrir Obsidian depuis une autre app.
+4. Lever la pointe et pincer. En cours de séance, chaque appel réduit ou redéploie la palette sans perdre l’outil ni l’historique. Vérifier l’annulation après réouverture. Si le raccourci manuel fonctionne mais pas le geste, vérifier l’association dans les réglages du Pencil.
+
+Le bouton **Réduire** puis **Palette** offre la même bascule sans Raccourcis. Le dessin reste actif en mode réduit. **Terminer** quitte le dessin. Le double toucher matériel reste indisponible.
 
 ## Quand la documentation change
 
