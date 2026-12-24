@@ -1,7 +1,8 @@
-.view-content:has(> .local-markdown-ink) {
+.view-content:has(> .local-markdown-ink, > .local-ink-reading) {
 	position: relative;
 }
 
+.view-content > .local-ink-reading,
 .view-content > .local-markdown-ink {
 	position: absolute;
 	inset: 0;
@@ -9,6 +10,13 @@
 	width: 100%;
 	height: 100%;
 	z-index: 10;
+}
+
+.view-content > .local-ink-reading {
+	pointer-events: none;
+}
+
+.view-content > .local-markdown-ink {
 	touch-action: none;
 	outline: 2px solid #009b84;
 	outline-offset: -2px;
