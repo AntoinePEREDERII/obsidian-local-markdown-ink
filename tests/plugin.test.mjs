@@ -36,7 +36,10 @@ function setup(storage = new Map()) {
 		clientWidth: 640, clientHeight: 480, scrollHeight: 960, scrollLeft: 0, scrollTop: 120,
 		win: { getComputedStyle: () => ({ fontSize: '16px' }) },
 		addEventListener(name, fn) { state.events[name] = fn; }, removeEventListener(name) { delete state.events[name]; },
-		ownerDocument: { getSelection: () => null, createElement: tag => tag === 'span' ? {remove() { state.counter = null; }} : ({
+		ownerDocument: { getSelection: () => null, createElement: tag => ['button', 'div'].includes(tag) ? {
+			children: [], setAttribute(k,v) { this[k] = v; }, appendChild(child) { this.children.push(child); },
+			remove() { state.bar = null; }
+		} : tag === 'span' ? {remove() { state.counter = null; }} : ({
 			addEventListener: page.addEventListener, removeEventListener: page.removeEventListener,
 			getContext: () => ({
 				scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() { state.draws++; },
@@ -49,7 +52,7 @@ function setup(storage = new Map()) {
 		file: { path: 'observatoire.md', stat: { size: note.length, mtime: 42 } },
 		getMode: () => 'preview',
 		contentEl: { addEventListener: page.addEventListener, removeEventListener: page.removeEventListener,
-			querySelector: () => page, appendChild(el) { if (el.getContext) state.canvas = el; else state.counter = el; } },
+			querySelector: () => page, appendChild(el) { if (el.children) state.bar = el; else if (el.getContext) state.canvas = el; else state.counter = el; } },
 	};
 	const plugin = new module.exports.default();
 	plugin.app = {
@@ -64,6 +67,11 @@ function setup(storage = new Map()) {
 	};
 	plugin.onload();
 	state.flush();
+	state.click = label => {
+		const button = state.bar.children.find(el => el.textContent === label);
+		assert.ok(button, label);
+		if (!button.disabled) button.onclick();
+	};
 	state.trace = (pointerType = 'pen') => {
 		const event = { preventDefault() {}, pointerType, pointerId: 1, clientX: 10, clientY: 20 };
 		state.canvas.onpointerdown(event);
@@ -261,4 +269,55 @@ test('automatic reading on startup and mode switch never intercepts input or sav
 	s.events['layout-change']();
 	s.stop(); s.flush();
 	assert.equal(s.canvas, null);
+});
+
+test('floating tools preserve colors, erase and restore a complete gesture', () => {
+	const s = setup();
+	s.click('Annoter');
+	s.click('Bleu');
+	s.trace();
+	s.click('Surligneur');
+	s.trace();
+	const saved = () => [...s.storage.values()][0];
+	assert.deepEqual(saved().styles, [{color:'Bleu', highlight:false},{color:'Jaune', highlight:true}]);
+	s.click('Gomme');
+	s.trace();
+	assert.equal(saved().strokes.length, 0);
+	s.click('Annuler');
+	assert.equal(saved().strokes.length, 2);
+	s.click('Rétablir');
+	assert.equal(saved().strokes.length, 0);
+	s.click('Annuler');
+	s.click('Stylo');
+	s.trace();
+	s.click('Rétablir');
+	assert.equal(saved().strokes.length, 3);
+	assert.equal(saved().styles[2].color, 'Bleu');
+	s.click('Terminer');
+	assert.equal(s.canvas.className, 'local-ink-reading');
+	const next = setup(s.storage);
+	assert.equal(next.draws, 3);
+	assert.equal(next.writes, 0);
+	next.click('Annoter');
+	next.click('Annuler');
+	assert.equal(next.writes, 0);
+});
+
+test('legacy points default to red and unknown styles cannot be overwritten', () => {
+	const s = setup();
+	s.toggle(); s.trace(); s.stop();
+	const entry = () => [...s.storage.values()][0];
+	delete entry().styles;
+	const legacy = setup(s.storage);
+	legacy.click('Annoter');
+	legacy.click('Vert');
+	legacy.trace();
+	assert.equal(entry().styles[0].color, 'Rouge');
+	assert.equal(entry().styles[1].color, 'Vert');
+	legacy.stop();
+	entry().styles[0].color = 'invalid';
+	const broken = setup(s.storage);
+	broken.toggle();
+	assert.equal(broken.writes, 0);
+	assert.match(broken.notices.at(-1), /invalides/);
 });

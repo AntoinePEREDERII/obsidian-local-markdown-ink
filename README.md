@@ -2,9 +2,20 @@
 
 Prototype pour écrire au Pencil sur une note Markdown déjà affichée en mode lecture dans Obsidian. Le bouton plume du ruban ou la commande **Toggle pen overlay** active ou désactive l’écriture sur la partie visible. Chaque trait terminé est enregistré localement. Les traits compatibles réapparaissent automatiquement dans la note active en mode lecture.
 
-**Fondation expérimentale, sans validation sur iPad.** Fermer la couche avant de faire défiler la note ou de suivre un lien. Le doigt ne dessine pas. Le changement de vue ferme la couche. Aucun outil de suppression pour l’instant. Une modification de la note ou de sa mise en page peut rendre les traits inaccessibles. Utiliser uniquement des notes fictives.
+**Fondation expérimentale, sans validation sur iPad.** Fermer la couche avant de faire défiler la note ou de suivre un lien. Le doigt ne dessine pas. Le changement de vue ferme la couche. Une modification de la note ou de sa mise en page peut rendre les traits inaccessibles. Utiliser uniquement des notes fictives.
 
 [Confidentialité et limites](docs/privacy.md) · [Comparatif et sources](docs/alternatives.md) · [Licence 0BSD](LICENSE)
+
+## Barre flottante
+
+En lecture, toucher **Annoter** en bas de la note active. Le cadre vert et le compteur indiquent que le dessin est actif. Utiliser le Pencil sur la page et le doigt ou le Pencil sur les boutons.
+
+- **Stylo** et **Surligneur** gardent chacun leur couleur pendant la séance. Six pastilles permettent de la changer.
+- **Gomme** retire les traits entiers touchés au lever du Pencil. Un geste peut en retirer plusieurs.
+- **Annuler** et **Rétablir** enregistrent le résultat localement. Les 50 dernières opérations sont disponibles pendant la séance. Un nouveau trait après annulation ferme la possibilité de rétablir les opérations annulées.
+- **Terminer** laisse les traits visibles et rend la navigation disponible. L’historique de la séance est libéré.
+
+Les anciens traits sont lus en rouge. Éviter de réécrire avec une ancienne version qui ne conserve pas les couleurs. Pour une mise à jour dans un coffre fictif existant, fermer Obsidian puis remplacer uniquement les trois fichiers du plugin dans son dossier. Conserver le coffre, le chemin du Markdown et le stockage local de l’application.
 
 ## Construire et vérifier
 
@@ -23,7 +34,7 @@ Le [modèle officiel Obsidian](https://github.com/obsidianmd/obsidian-sample-plu
 
 1. Préparer un coffre de test vide et local, sans synchronisation ni autre plugin communautaire, sous Obsidian 1.8.7 ou plus récent. Installer manuellement main.js, styles.css et manifest.json dans `.obsidian/plugins/local-markdown-ink/`. Copier [observatoire.md](fixtures/observatoire.md) dans ce coffre et activer le plugin.
 2. Après cette préparation, relever les fichiers et leurs empreintes, y compris les dossiers cachés. Comparer aussi le trafic avec et sans le plugin pour distinguer les activités de l’hôte.
-3. En mode lecture, lancer la commande, entourer Sélène au Pencil et poser la paume. Vérifier précision, latence, rejet du doigt, puis fermer la couche. Refaire après défilement. Vérifier aussi hors ligne.
+3. En mode lecture, toucher **Annoter**, entourer Sélène au Pencil et poser la paume. Vérifier précision, latence, rejet du doigt, puis fermer la couche. Refaire après défilement. Vérifier aussi hors ligne.
 4. Quitter complètement Obsidian, rouvrir la même note en lecture sans toucher à la plume. Vérifier l’alignement. Contrôler que le Markdown est identique octet par octet, sans écriture dans le coffre ni requête attribuable au plugin.
 5. Dans un essai distinct, changer l’orientation, puis insérer manuellement une ligne avant le titre. Vérifier le refus de relecture en cas de signature différente. Consigner les versions d’iPadOS, d’Obsidian et du Pencil et les éventuels décalages.
 
@@ -31,7 +42,7 @@ Le [modèle officiel Obsidian](https://github.com/obsidianmd/obsidian-sample-plu
 
 - Valider sur iPad le parcours Pencil, fermeture, rechargement et les contrôles de confidentialité ci-dessus.
 - Permettre le défilement au doigt et éprouver l’alignement après rotation, zoom et changement de police.
-- Ajouter effacement local, gestion du quota et récupération explicite des traits après modification ou renommage.
+- Ajouter la gestion du quota et la récupération explicite des traits après modification ou renommage.
 
 ## Si les traits ne réapparaissent pas
 
