@@ -1,6 +1,6 @@
 # Local Markdown Ink
 
-Prototype pour écrire au Pencil sur une note Markdown déjà affichée en mode lecture dans Obsidian. La commande **Toggle pen overlay** active ou ferme une couche de dessin rouge sur la partie visible. Chaque trait terminé est enregistré localement. Réactiver la commande pour retrouver les traits.
+Prototype pour écrire au Pencil sur une note Markdown déjà affichée en mode lecture dans Obsidian. Le bouton plume du ruban ou la commande **Toggle pen overlay** active ou ferme une couche de dessin rouge sur la partie visible. Chaque trait terminé est enregistré localement. Réactiver la commande pour retrouver les traits.
 
 **Fondation expérimentale, sans validation sur iPad.** Fermer la couche avant de faire défiler la note ou de suivre un lien. Le doigt ne dessine pas. Le changement de vue ferme la couche. Aucun outil de suppression pour l’instant. Une modification de la note ou de sa mise en page peut rendre les traits inaccessibles. Utiliser uniquement des notes fictives.
 
@@ -37,4 +37,4 @@ Le [modèle officiel Obsidian](https://github.com/obsidianmd/obsidian-sample-plu
 
 Le cadre vert indique que le dessin est actif. Une variation de hauteur seule est tolérée à la réouverture. Si D3 signale une largeur différente, rétablir l’orientation et les volets d’origine puis relancer la commande. Si la police a changé, revenir au réglage précédent. En cas de changement de date ou de taille du fichier, les données restent masquées. Ne pas effacer le stockage de l’application.
 
-La double touche sur le corps du Pencil Pro et le pincement ne sont pas pris en charge. La commande **Toggle pen overlay** peut être associée à un raccourci clavier dans Obsidian.
+La double touche sur le corps du Pencil Pro et le pincement ne sont pas pris en charge. Le bouton plume du ruban ou la commande **Toggle pen overlay** peut être associée à un raccourci clavier dans Obsidian.
