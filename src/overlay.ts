@@ -27,7 +27,6 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		page.scrollHeight, page.win.getComputedStyle(page).fontSize];
 	const measured = measure();
 	const layout = JSON.stringify(measured);
-	const signature = () => JSON.stringify(measure());
 	const strokes = load(app.loadLocalStorage(key), measured);
 	const canvas = page.ownerDocument.createElement('canvas');
 	canvas.className = 'local-markdown-ink';
@@ -44,13 +43,16 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	}
 
 	const scale = page.win.devicePixelRatio || 1;
-	canvas.width = Math.round(page.clientWidth * scale);
-	canvas.height = Math.round(page.clientHeight * scale);
-	ctx.scale(scale, scale);
-	ctx.lineCap = ctx.lineJoin = 'round';
-	ctx.strokeStyle = '#ed5555';
-	ctx.lineWidth = 2;
-	strokes.forEach(draw);
+	const paint = () => {
+		canvas.width = Math.round(page.clientWidth * scale);
+		canvas.height = Math.round(page.clientHeight * scale);
+		ctx.scale(scale, scale);
+		ctx.lineCap = ctx.lineJoin = 'round';
+		ctx.strokeStyle = '#ed5555';
+		ctx.lineWidth = 2;
+		strokes.forEach(draw);
+	};
+	paint();
 
 	let pointer: number | undefined;
 	let current: Stroke = [];
@@ -74,7 +76,8 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		pointer = undefined;
 		current.push(point(event));
 		try {
-			if (layout !== signature() || view.file !== file || key !== 'local-markdown-ink:v1:' + file.path) {
+			checkLayout(layout, measure());
+			if (view.file !== file || key !== 'local-markdown-ink:v1:' + file.path) {
 				throw new Error('Note changed');
 			}
 			app.saveLocalStorage(key, { layout, strokes: [...strokes, current] });
@@ -90,9 +93,22 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	};
 	// Use only the visible area. Leave drawing mode before navigating.
 	view.contentEl.appendChild(canvas);
-	page.addEventListener('scroll', stop);
+	// Closing the iPad command palette can resize and scroll the same preview.
+	const refresh = () => {
+		try {
+			checkLayout(layout, measure());
+		} catch (error) {
+			stop();
+			if (error instanceof InkError) new Notice(error.message);
+			return;
+		}
+		pointer = undefined;
+		paint();
+	};
+	page.addEventListener('scroll', refresh);
 	const resize = new ResizeObserver(() => {
-		if (layout !== signature() || canvas.height !== Math.round(page.clientHeight * scale)) stop();
+		if (canvas.height !== Math.round(page.clientHeight * scale) ||
+			canvas.width !== Math.round(page.clientWidth * scale)) refresh();
 	});
 	resize.observe(page);
 	const modified = app.vault.on('modify', changed => {
@@ -101,7 +117,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	return () => {
 		app.vault.offref(modified);
 		resize.disconnect();
-		page.removeEventListener('scroll', stop);
+		page.removeEventListener('scroll', refresh);
 		canvas.remove();
 	};
 }

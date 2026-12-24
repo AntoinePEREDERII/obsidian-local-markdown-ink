@@ -9,9 +9,11 @@ const note = readFileSync('fixtures/observatoire.md', 'utf8');
 function setup() {
 	const state = { storage: new Map(), draws: 0, notices: [], writes: 0 };
 	const module = {};
+	state.events = {};
 	class Plugin {
 		register(fn) { state.stop = fn; }
 		registerEvent() {}
+		addRibbonIcon(icon, label, fn) { state.ribbon = fn; }
 		addCommand(command) { state.toggle = command.callback; }
 	}
 	class Notice {
@@ -23,12 +25,12 @@ function setup() {
 			assert.equal(name, 'obsidian');
 			return { Plugin, Notice, MarkdownView: class {} };
 		},
-		ResizeObserver: class { observe() {} disconnect() {} },
+		ResizeObserver: class { constructor(fn) { state.resize = fn; } observe() {} disconnect() {} },
 	});
 	const page = {
 		clientWidth: 640, clientHeight: 480, scrollHeight: 960, scrollLeft: 0, scrollTop: 120,
 		win: { getComputedStyle: () => ({ fontSize: '16px' }) },
-		addEventListener() {}, removeEventListener() {},
+		addEventListener(name, fn) { state.events[name] = fn; }, removeEventListener(name) { delete state.events[name]; },
 		ownerDocument: { createElement: () => ({
 			getContext: () => ({
 				scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() { state.draws++; },
@@ -44,7 +46,7 @@ function setup() {
 	};
 	const plugin = new module.exports.default();
 	plugin.app = {
-		workspace: { on() {}, getActiveViewOfType: () => state.view },
+		workspace: { on(name, fn) { state.events[name] = fn; }, getActiveViewOfType: () => state.view },
 		vault: { on() {}, offref() {} },
 		loadLocalStorage: key => structuredClone(state.storage.get(key)),
 		saveLocalStorage(key, data) {
@@ -158,4 +160,34 @@ test('cancelled touch does not close the active pen overlay', () => {
 	s.canvas.onpointercancel({ pointerId: 2, pointerType: 'touch' });
 	s.trace();
 	assert.equal(s.writes, 1);
+});
+
+test('keyboard dismissal keeps ink active on the same reading view', () => {
+	const s = setup();
+	s.toggle();
+	const page = s.view.contentEl.querySelector();
+	page.clientHeight = page.scrollHeight = 1024;
+	s.events['layout-change']();
+	s.resize();
+	s.events.scroll();
+	assert.equal(s.canvas.height, 1024);
+	s.trace();
+	assert.equal(s.writes, 1);
+	s.events['file-open']();
+	s.ribbon();
+	assert.equal(s.canvas, null);
+	assert.equal(s.events.scroll, undefined);
+});
+
+test('ribbon opens ink and real mode changes or width changes close it', () => {
+	const s = setup();
+	s.ribbon();
+	assert.ok(s.canvas);
+	s.view.contentEl.querySelector().clientWidth = 350;
+	s.resize();
+	assert.equal(s.canvas, null);
+	s.ribbon();
+	s.view.getMode = () => 'source';
+	s.events['layout-change']();
+	assert.equal(s.canvas, null);
 });
