@@ -1,3 +1,4 @@
+import { checkLayout, InkError, type Layout } from './layout';
 import { Notice, type App, type MarkdownView, type TFile } from 'obsidian';
 
 type Point = [number, number];
@@ -8,12 +9,13 @@ function isStroke(value: unknown): value is Stroke {
 		value.every((p: unknown) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
 }
 
-function load(value: unknown, layout: string): Stroke[] {
+function load(value: unknown, layout: Layout): Stroke[] {
 	if (value === null || value === undefined) return [];
-	if (typeof value !== 'object' || !('layout' in value) || value.layout !== layout ||
+	if (typeof value !== 'object' || !('layout' in value) ||
 		!('strokes' in value) || !Array.isArray(value.strokes) || !value.strokes.every(isStroke)) {
-		throw new Error('Incompatible ink');
+		throw new InkError('D3 · Données de dessin invalides. Aucun écrasement.');
 	}
+	checkLayout(value.layout, layout);
 	return value.strokes;
 }
 
@@ -21,10 +23,12 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	const page = view.contentEl.querySelector<HTMLElement>('.markdown-preview-view');
 	if (!page || !page.clientWidth || !page.clientHeight) throw new Error('No preview');
 	const key = 'local-markdown-ink:v1:' + file.path;
-	const signature = () => JSON.stringify([file.stat.mtime, file.stat.size, page.clientWidth,
-		page.scrollHeight, page.win.getComputedStyle(page).fontSize]);
-	const layout = signature();
-	const strokes = load(app.loadLocalStorage(key), layout);
+	const measure = (): Layout => [file.stat.mtime, file.stat.size, page.clientWidth,
+		page.scrollHeight, page.win.getComputedStyle(page).fontSize];
+	const measured = measure();
+	const layout = JSON.stringify(measured);
+	const signature = () => JSON.stringify(measure());
+	const strokes = load(app.loadLocalStorage(key), measured);
 	const canvas = page.ownerDocument.createElement('canvas');
 	canvas.className = 'local-markdown-ink';
 	const ctx = canvas.getContext('2d');
@@ -81,7 +85,9 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 			new Notice('Stroke not saved. Check note layout and local storage.');
 		}
 	};
-	canvas.onpointercancel = stop;
+	canvas.onpointercancel = event => {
+		if (event.pointerId === pointer) stop();
+	};
 	// Use only the visible area. Leave drawing mode before navigating.
 	view.contentEl.appendChild(canvas);
 	page.addEventListener('scroll', stop);

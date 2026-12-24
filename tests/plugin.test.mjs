@@ -112,3 +112,50 @@ test('storage failure closes overlay and warns', () => {
 	assert.equal(s.notices.length, 1);
 	assert.equal(s.writes, 0);
 });
+
+test('legacy ink survives viewport height changes without rewriting on open', () => {
+	const s = setup();
+	s.toggle();
+	s.trace();
+	s.toggle();
+	const page = s.view.contentEl.querySelector();
+	page.scrollHeight = page.clientHeight = 1100;
+	s.draws = 0;
+	s.toggle();
+	assert.equal(s.draws, 1);
+	assert.equal(s.writes, 1);
+	s.trace();
+	assert.equal([...s.storage.values()][0].strokes.length, 2);
+});
+
+test('width, font and invalid data produce distinct notices without overwriting ink', () => {
+	const s = setup();
+	s.toggle();
+	s.trace();
+	s.toggle();
+	const page = s.view.contentEl.querySelector();
+	page.clientWidth = 400;
+	s.toggle();
+	assert.match(s.notices.at(-1), /400.*640/);
+	page.clientWidth = 640;
+	page.win.getComputedStyle = () => ({ fontSize: '22px' });
+	s.toggle();
+	assert.match(s.notices.at(-1), /police/);
+	const data = [...s.storage.values()][0];
+	data.layout = '{';
+	s.toggle();
+	assert.match(s.notices.at(-1), /illisible/);
+	data.strokes = [[null]];
+	s.toggle();
+	assert.match(s.notices.at(-1), /invalides/);
+	assert.equal(s.canvas, null);
+	assert.equal(s.writes, 1);
+});
+
+test('cancelled touch does not close the active pen overlay', () => {
+	const s = setup();
+	s.toggle();
+	s.canvas.onpointercancel({ pointerId: 2, pointerType: 'touch' });
+	s.trace();
+	assert.equal(s.writes, 1);
+});
