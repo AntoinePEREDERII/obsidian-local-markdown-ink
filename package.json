@@ -1,6 +1,6 @@
 {
 	"name": "local-markdown-ink",
-	"version": "0.0.1",
+	"version": "0.1.0",
 	"description": "Local pen strokes for rendered Markdown.",
 	"main": "main.js",
 	"type": "module",

@@ -1,3 +1,4 @@
+import { fingerShortcut } from './gesture';
 import { checkLayout, InkError, type Layout } from './layout';
 import { Notice, type App, type MarkdownView, type TFile } from 'obsidian';
 
@@ -56,6 +57,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		counter.textContent = strokes.length === 1 ? '1 trait local' : `${strokes.length} traits locaux`;
 	};
 	updateCount();
+	const shortcut = fingerShortcut(tools.swap);
 	const prevent = (event: Event) => event.preventDefault();
 	function commit(next: Mark[], from?: Mark[][]) {
 		try {
@@ -96,7 +98,9 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		const point = (event: PointerEvent): Point => [event.clientX - left + scrollX, event.clientY - top + scrollY];
 		canvas.onpointerdown = event => {
 			event.preventDefault();
-			if (event.pointerType !== 'pen' || pointer !== undefined) return;
+			if (pointer !== undefined) return shortcut.reset();
+			shortcut.start(event);
+			if (event.pointerType !== 'pen') return;
 			canvas.setPointerCapture(event.pointerId);
 			pointer = event.pointerId;
 			const bounds = canvas.getBoundingClientRect();
@@ -122,8 +126,10 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		};
 		canvas.onpointermove = event => {
 			if (event.pointerId === pointer) extend(event);
+			else if (event.pointerType === 'touch') shortcut.move(event);
 		};
 		canvas.onpointerup = event => {
+			if (event.pointerType === 'touch') return shortcut.end(event);
 			if (event.pointerId !== pointer) return;
 			pointer = undefined;
 			extend(event);
@@ -135,6 +141,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 			}
 		};
 		canvas.onpointercancel = event => {
+			shortcut.reset();
 			if (event.pointerId !== pointer) return;
 			pointer = undefined;
 			paint();
@@ -147,6 +154,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	if (writing) view.contentEl.appendChild(counter);
 	// Closing the iPad command palette can resize and scroll the same preview.
 	const refresh = () => {
+		shortcut.reset();
 		try {
 			checkLayout(layout, measure());
 		} catch (error) {

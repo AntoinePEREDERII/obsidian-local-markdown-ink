@@ -14,7 +14,9 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 		bar.appendChild(el);
 		return el;
 	};
+	let previous: Exclude<Tool, 'Gomme'> = 'Stylo';
 	const state = {
+		swap: () => { if (writing && !busy()) select(state.tool === 'Gomme' ? previous : 'Gomme'); },
 		bar, tool: 'Stylo' as Tool, color: 'Rouge' as Color,
 		sync: (_undo: boolean, _redo: boolean) => { /* Reading mode has no history. */ },
 	};
@@ -26,6 +28,7 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 	const preferred: Record<'Stylo' | 'Surligneur', Color> = { Stylo: 'Rouge', Surligneur: 'Jaune' };
 	const swatches = new Map<Color, HTMLButtonElement>();
 	const select = (tool: Tool) => {
+		if (tool !== 'Gomme') previous = tool;
 		state.tool = tool;
 		if (tool !== 'Gomme') state.color = preferred[tool];
 		for (const [name, el] of choices) el.setAttribute('aria-pressed', String(name === tool));
@@ -36,7 +39,7 @@ export function toolbar(doc: Document, writing: boolean, toggle: () => void,
 	}
 	for (const color of Object.keys(colors) as Color[]) {
 		const el = button(color, () => {
-			const tool = state.tool === 'Gomme' ? 'Stylo' : state.tool;
+			const tool = state.tool === 'Gomme' ? previous : state.tool;
 			preferred[tool] = color;
 			select(tool);
 		});

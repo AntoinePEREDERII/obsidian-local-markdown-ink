@@ -321,3 +321,42 @@ test('legacy points default to red and unknown styles cannot be overwritten', ()
 	assert.equal(broken.writes, 0);
 	assert.match(broken.notices.at(-1), /invalides/);
 });
+
+function finger(s, time, options = {}) {
+	const event = { pointerType:'touch', isPrimary:true, pointerId:3, width:10, height:10,
+		clientX:50, clientY:100, preventDefault() {}, ...options };
+	s.canvas.onpointerdown({...event, timeStamp:time});
+	s.canvas.onpointerup({...event, timeStamp:time + (options.duration ?? 50)});
+}
+
+test('finger double tap toggles eraser and restores highlighter and color without writing', () => {
+	const s = setup();
+	s.click('Annoter'); s.click('Surligneur'); s.click('Violet');
+	const active = label => s.bar.children.find(el => el.textContent === label)['aria-pressed'];
+	finger(s, 100); finger(s, 300);
+	assert.equal(active('Gomme'), 'true');
+	assert.equal(s.writes, 0);
+	finger(s, 500); finger(s, 680);
+	assert.equal(active('Surligneur'), 'true');
+	assert.equal(active('Violet'), 'true');
+	s.trace(); s.trace();
+	assert.equal(s.writes, 2);
+	assert.equal([...s.storage.values()][0].styles[1].color, 'Violet');
+});
+
+test('palm, long press, distant or slow taps and drag never activate eraser', () => {
+	const s = setup();
+	s.click('Annoter');
+	for (const opt of [{width:70},{isPrimary:false},{duration:300},{clientX:240}]) {
+		finger(s,1000); finger(s,1170,opt);
+		s.events.scroll();
+	}
+	finger(s,2000); finger(s,2600);
+	const e = {pointerType:'touch', isPrimary:true, width:5, height:5, pointerId:3,
+		clientX:50, clientY:100, timeStamp:2700, preventDefault() {}};
+	s.canvas.onpointerdown(e);
+	s.canvas.onpointermove({...e, clientY:200});
+	s.canvas.onpointerup({...e, timeStamp:2800});
+	assert.equal(s.bar.children.find(el=>el.textContent==='Stylo')['aria-pressed'], 'true');
+	assert.equal(s.writes,0);
+});

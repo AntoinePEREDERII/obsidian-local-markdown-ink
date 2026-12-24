@@ -93,11 +93,18 @@
 .local-ink-tools button.ink-dot {
 	font-size: 0;
 	padding: 0;
-	display: grid;
-	place-items: center;
+	position: relative;
+	width: 44px;
+	height: 44px;
+	line-height: 0;
+	overflow: hidden;
 }
 .local-ink-tools .ink-dot::before {
 	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
 	width: 22px;
 	height: 22px;
 	border-radius: 50%;
@@ -109,3 +116,11 @@
 .ink-Violet { --ink-color: #ab70f5; }
 .ink-Jaune { --ink-color: #ffcb28; }
 .ink-Orange { --ink-color: #ff892b; }
+
+.local-ink-tools button.ink-dot[aria-pressed="true"]::before {
+	box-shadow: 0 0 0 3px var(--background-primary, white), 0 0 0 5px var(--ink-color);
+}
+.local-ink-tools button.ink-dot[aria-pressed="true"] {
+	background: transparent;
+	box-shadow: none;
+}
