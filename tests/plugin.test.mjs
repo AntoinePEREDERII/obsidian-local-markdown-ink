@@ -6,30 +6,41 @@ import { runInNewContext } from 'node:vm';
 const bundle = readFileSync('main.js', 'utf8');
 const note = readFileSync('fixtures/observatoire.md', 'utf8');
 
-function setup() {
-	const state = { storage: new Map(), draws: 0, notices: [], writes: 0 };
+function setup(storage = new Map()) {
+	const state = { storage, draws: 0, notices: [], writes: 0 };
 	const module = {};
+	state.events = {};
 	class Plugin {
 		register(fn) { state.stop = fn; }
 		registerEvent() {}
+		addRibbonIcon(icon, label, fn) { state.ribbon = fn; }
 		addCommand(command) { state.toggle = command.callback; }
 	}
 	class Notice {
 		constructor(message) { state.notices.push(message); }
 	}
+	state.flush = () => state.frame?.();
 	runInNewContext(bundle, {
+		window: {
+			requestAnimationFrame(fn) { state.frame = () => { state.frame = null; fn(); }; return 1; },
+			cancelAnimationFrame() { state.frame = null; },
+		},
 		module,
 		require(name) {
 			assert.equal(name, 'obsidian');
 			return { Plugin, Notice, MarkdownView: class {} };
 		},
-		ResizeObserver: class { observe() {} disconnect() {} },
+		ResizeObserver: class { constructor(fn) { state.resize = fn; } observe() {} disconnect() {} },
 	});
 	const page = {
 		clientWidth: 640, clientHeight: 480, scrollHeight: 960, scrollLeft: 0, scrollTop: 120,
 		win: { getComputedStyle: () => ({ fontSize: '16px' }) },
-		addEventListener() {}, removeEventListener() {},
-		ownerDocument: { createElement: () => ({
+		addEventListener(name, fn) { state.events[name] = fn; }, removeEventListener(name) { delete state.events[name]; },
+		ownerDocument: { getSelection: () => null, createElement: tag => ['button', 'div'].includes(tag) ? {
+			children: [], setAttribute(k,v) { this[k] = v; }, appendChild(child) { this.children.push(child); },
+			remove() { state.bar = null; }
+		} : tag === 'span' ? {remove() { state.counter = null; }} : ({
+			addEventListener: page.addEventListener, removeEventListener: page.removeEventListener,
 			getContext: () => ({
 				scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() { state.draws++; },
 			}),
@@ -40,11 +51,12 @@ function setup() {
 	state.view = {
 		file: { path: 'observatoire.md', stat: { size: note.length, mtime: 42 } },
 		getMode: () => 'preview',
-		contentEl: { querySelector: () => page, appendChild(canvas) { state.canvas = canvas; } },
+		contentEl: { addEventListener: page.addEventListener, removeEventListener: page.removeEventListener,
+			querySelector: () => page, appendChild(el) { if (el.children) state.bar = el; else if (el.getContext) state.canvas = el; else state.counter = el; } },
 	};
 	const plugin = new module.exports.default();
 	plugin.app = {
-		workspace: { on() {}, getActiveViewOfType: () => state.view },
+		workspace: { onLayoutReady(fn) { fn(); }, on(name, fn) { state.events[name] = fn; }, getActiveViewOfType: () => state.view },
 		vault: { on() {}, offref() {} },
 		loadLocalStorage: key => structuredClone(state.storage.get(key)),
 		saveLocalStorage(key, data) {
@@ -54,8 +66,14 @@ function setup() {
 		},
 	};
 	plugin.onload();
+	state.flush();
+	state.click = label => {
+		const button = state.bar.children.find(el => el.textContent === label);
+		assert.ok(button, label);
+		if (!button.disabled) button.onclick();
+	};
 	state.trace = (pointerType = 'pen') => {
-		const event = { pointerType, pointerId: 1, clientX: 10, clientY: 20 };
+		const event = { preventDefault() {}, pointerType, pointerId: 1, clientX: 10, clientY: 20 };
 		state.canvas.onpointerdown(event);
 		state.canvas.onpointermove({ ...event, clientX: 20 });
 		state.canvas.onpointerup(event);
@@ -83,7 +101,7 @@ test('only pen strokes persist, with scroll offset, then replay on reopen', () =
 	assert.deepEqual(data.strokes, [[[5,130],[15,130],[5,130]]]);
 	assert.ok(!JSON.stringify(data).includes('Sélène'));
 	s.toggle();
-	assert.equal(s.canvas, null);
+	assert.equal(s.canvas.className, 'local-ink-reading');
 	s.draws = 0;
 	s.toggle();
 	assert.equal(s.draws, 1);
@@ -111,4 +129,234 @@ test('storage failure closes overlay and warns', () => {
 	assert.equal(s.canvas, null);
 	assert.equal(s.notices.length, 1);
 	assert.equal(s.writes, 0);
+});
+
+test('legacy ink survives viewport height changes without rewriting on open', () => {
+	const s = setup();
+	s.toggle();
+	s.trace();
+	s.toggle();
+	const page = s.view.contentEl.querySelector();
+	page.scrollHeight = page.clientHeight = 1100;
+	s.draws = 0;
+	s.toggle();
+	assert.equal(s.draws, 1);
+	assert.equal(s.writes, 1);
+	s.trace();
+	assert.equal([...s.storage.values()][0].strokes.length, 2);
+});
+
+test('width, font and invalid data produce distinct notices without overwriting ink', () => {
+	const s = setup();
+	s.toggle();
+	s.trace();
+	s.toggle();
+	const page = s.view.contentEl.querySelector();
+	page.clientWidth = 400;
+	s.toggle();
+	assert.match(s.notices.at(-1), /400.*640/);
+	page.clientWidth = 640;
+	page.win.getComputedStyle = () => ({ fontSize: '22px' });
+	s.toggle();
+	assert.match(s.notices.at(-1), /police/);
+	const data = [...s.storage.values()][0];
+	data.layout = '{';
+	s.toggle();
+	assert.match(s.notices.at(-1), /illisible/);
+	data.strokes = [[null]];
+	s.toggle();
+	assert.match(s.notices.at(-1), /invalides/);
+	assert.equal(s.canvas, null);
+	assert.equal(s.writes, 1);
+});
+
+test('cancelled touch does not close the active pen overlay', () => {
+	const s = setup();
+	s.toggle();
+	s.canvas.onpointercancel({ pointerId: 2, pointerType: 'touch' });
+	s.trace();
+	assert.equal(s.writes, 1);
+});
+
+test('keyboard dismissal keeps ink active on the same reading view', () => {
+	const s = setup();
+	s.toggle();
+	const page = s.view.contentEl.querySelector();
+	page.clientHeight = page.scrollHeight = 1024;
+	s.events['layout-change'](); s.flush();
+	s.resize();
+	s.events.scroll();
+	assert.equal(s.canvas.height, 1024);
+	s.trace();
+	assert.equal(s.writes, 1);
+	s.events['file-open']();
+	s.ribbon();
+	assert.equal(s.canvas.className, 'local-ink-reading');
+	assert.equal(typeof s.events.scroll, 'function');
+});
+
+test('ribbon opens ink and real mode changes or width changes close it', () => {
+	const s = setup();
+	s.ribbon();
+	assert.ok(s.canvas);
+	s.view.contentEl.querySelector().clientWidth = 350;
+	s.resize();
+	assert.equal(s.canvas, null);
+	s.ribbon();
+	s.view.getMode = () => 'source';
+	s.events['layout-change'](); s.flush();
+	assert.equal(s.canvas, null);
+});
+
+test('selection blocked only while writing, count survives reopening', () => {
+	const s = setup();
+	s.toggle();
+	let stops = 0;
+	const e = { preventDefault() { stops++; } };
+	s.events.selectstart(e);
+	s.events.touchstart(e);
+	s.canvas.oncontextmenu(e);
+	assert.equal(stops, 3);
+	assert.equal(s.counter.textContent, '0 traits locaux');
+	s.trace();
+	assert.equal(s.counter.textContent, '1 trait local');
+	s.toggle();
+	assert.equal(s.events.selectstart, undefined);
+	assert.equal(s.events.touchstart, undefined);
+	assert.equal(s.counter, null);
+	s.toggle();
+	assert.equal(s.counter.textContent, '1 trait local');
+});
+
+test('batched pen samples persist and a cancelled stroke keeps the overlay open', () => {
+	const s = setup();
+	s.toggle();
+	const e = { pointerType: 'pen', pointerId: 7, clientX: 10, clientY: 20, preventDefault() {} };
+	s.canvas.onpointerdown(e);
+	s.canvas.onpointercancel(e);
+	assert.equal(s.writes, 0);
+	s.canvas.onpointerdown(e);
+	s.canvas.onpointermove({ ...e, getCoalescedEvents: () => [e, {...e, clientX: 35}] });
+	s.canvas.onpointerup(e);
+	assert.deepEqual([...s.storage.values()][0].strokes[0], [[5,130],[5,130],[30,130],[5,130]]);
+});
+
+test('automatic reading on startup and mode switch never intercepts input or saves', () => {
+	const first = setup();
+	first.toggle();
+	first.trace();
+	first.stop();
+	const s = setup(first.storage);
+	assert.equal(s.draws, 1);
+	assert.equal(s.canvas.className, 'local-ink-reading');
+	assert.equal(s.canvas.onpointerdown, undefined);
+	assert.equal(s.events.selectstart, undefined);
+	s.events.scroll();
+	assert.equal(s.draws, 2);
+	s.view.getMode = () => 'source';
+	s.events['layout-change'](); s.flush();
+	assert.equal(s.canvas, null);
+	s.view.getMode = () => 'preview';
+	s.events['layout-change'](); s.flush();
+	assert.equal(s.draws, 3);
+	s.view.file.path = 'autre.md';
+	s.events['file-open'](); s.flush();
+	assert.equal(s.canvas, null);
+	s.view.file.path = 'observatoire.md';
+	s.events['file-open'](); s.flush();
+	assert.equal(s.draws, 4);
+	assert.equal(s.writes, 0);
+	s.events['layout-change']();
+	s.stop(); s.flush();
+	assert.equal(s.canvas, null);
+});
+
+test('floating tools preserve colors, erase and restore a complete gesture', () => {
+	const s = setup();
+	s.click('Annoter');
+	s.click('Bleu');
+	s.trace();
+	s.click('Surligneur');
+	s.trace();
+	const saved = () => [...s.storage.values()][0];
+	assert.deepEqual(saved().styles, [{color:'Bleu', highlight:false},{color:'Jaune', highlight:true}]);
+	s.click('Gomme');
+	s.trace();
+	assert.equal(saved().strokes.length, 0);
+	s.click('Annuler');
+	assert.equal(saved().strokes.length, 2);
+	s.click('Rétablir');
+	assert.equal(saved().strokes.length, 0);
+	s.click('Annuler');
+	s.click('Stylo');
+	s.trace();
+	s.click('Rétablir');
+	assert.equal(saved().strokes.length, 3);
+	assert.equal(saved().styles[2].color, 'Bleu');
+	s.click('Terminer');
+	assert.equal(s.canvas.className, 'local-ink-reading');
+	const next = setup(s.storage);
+	assert.equal(next.draws, 3);
+	assert.equal(next.writes, 0);
+	next.click('Annoter');
+	next.click('Annuler');
+	assert.equal(next.writes, 0);
+});
+
+test('legacy points default to red and unknown styles cannot be overwritten', () => {
+	const s = setup();
+	s.toggle(); s.trace(); s.stop();
+	const entry = () => [...s.storage.values()][0];
+	delete entry().styles;
+	const legacy = setup(s.storage);
+	legacy.click('Annoter');
+	legacy.click('Vert');
+	legacy.trace();
+	assert.equal(entry().styles[0].color, 'Rouge');
+	assert.equal(entry().styles[1].color, 'Vert');
+	legacy.stop();
+	entry().styles[0].color = 'invalid';
+	const broken = setup(s.storage);
+	broken.toggle();
+	assert.equal(broken.writes, 0);
+	assert.match(broken.notices.at(-1), /invalides/);
+});
+
+function finger(s, time, options = {}) {
+	const event = { pointerType:'touch', isPrimary:true, pointerId:3, width:10, height:10,
+		clientX:50, clientY:100, preventDefault() {}, ...options };
+	s.canvas.onpointerdown({...event, timeStamp:time});
+	s.canvas.onpointerup({...event, timeStamp:time + (options.duration ?? 50)});
+}
+
+test('finger double tap toggles eraser and restores highlighter and color without writing', () => {
+	const s = setup();
+	s.click('Annoter'); s.click('Surligneur'); s.click('Violet');
+	const active = label => s.bar.children.find(el => el.textContent === label)['aria-pressed'];
+	finger(s, 100); finger(s, 300);
+	assert.equal(active('Gomme'), 'true');
+	assert.equal(s.writes, 0);
+	finger(s, 500); finger(s, 680);
+	assert.equal(active('Surligneur'), 'true');
+	assert.equal(active('Violet'), 'true');
+	s.trace(); s.trace();
+	assert.equal(s.writes, 2);
+	assert.equal([...s.storage.values()][0].styles[1].color, 'Violet');
+});
+
+test('palm, long press, distant or slow taps and drag never activate eraser', () => {
+	const s = setup();
+	s.click('Annoter');
+	for (const opt of [{width:70},{isPrimary:false},{duration:300},{clientX:240}]) {
+		finger(s,1000); finger(s,1170,opt);
+		s.events.scroll();
+	}
+	finger(s,2000); finger(s,2600);
+	const e = {pointerType:'touch', isPrimary:true, width:5, height:5, pointerId:3,
+		clientX:50, clientY:100, timeStamp:2700, preventDefault() {}};
+	s.canvas.onpointerdown(e);
+	s.canvas.onpointermove({...e, clientY:200});
+	s.canvas.onpointerup({...e, timeStamp:2800});
+	assert.equal(s.bar.children.find(el=>el.textContent==='Stylo')['aria-pressed'], 'true');
+	assert.equal(s.writes,0);
 });
