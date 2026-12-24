@@ -124,3 +124,5 @@
 	background: transparent;
 	box-shadow: none;
 }
+.local-ink-tools button[hidden] { display: none; }
+.local-ink-tools:has(button:nth-child(3)[aria-pressed="true"]) .ink-dot { display: none; }
