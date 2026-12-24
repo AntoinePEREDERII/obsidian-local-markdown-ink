@@ -38,3 +38,9 @@ Le [modèle officiel Obsidian](https://github.com/obsidianmd/obsidian-sample-plu
 Le cadre vert indique que le dessin est actif. Une variation de hauteur seule est tolérée à la réouverture. Si D3 signale une largeur différente, rétablir l’orientation et les volets d’origine puis relancer la commande. Si la police a changé, revenir au réglage précédent. En cas de changement de date ou de taille du fichier, les données restent masquées. Ne pas effacer le stockage de l’application.
 
 La double touche sur le corps du Pencil Pro et le pincement ne sont pas pris en charge. Le bouton plume du ruban ou la commande **Toggle pen overlay** peut être associée à un raccourci clavier dans Obsidian.
+
+## Retrouver les annotations
+
+Quitter le dessin masque les traits. Dans le même coffre sur le même appareil, rouvrir le même fichier en lecture et réactiver la plume. Le compteur affiche les traits chargés et augmente après chaque sauvegarde locale réussie. Vérifier ce nombre après redémarrage. Un nouveau coffre de test démarre avec son propre stockage. Ne pas déplacer la note, supprimer le coffre ou réinitialiser Obsidian pour tenter une récupération.
+
+Pendant le dessin, la sélection de texte est bloquée dans la vue. Pour copier du texte, fermer la couche. Vérifier sur iPad les appuis prolongés, la paume et les petits traits rapides. Un trait annulé par le système doit être retracé.

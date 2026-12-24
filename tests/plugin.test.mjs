@@ -31,7 +31,8 @@ function setup() {
 		clientWidth: 640, clientHeight: 480, scrollHeight: 960, scrollLeft: 0, scrollTop: 120,
 		win: { getComputedStyle: () => ({ fontSize: '16px' }) },
 		addEventListener(name, fn) { state.events[name] = fn; }, removeEventListener(name) { delete state.events[name]; },
-		ownerDocument: { createElement: () => ({
+		ownerDocument: { getSelection: () => null, createElement: tag => tag === 'span' ? {remove() { state.counter = null; }} : ({
+			addEventListener: page.addEventListener, removeEventListener: page.removeEventListener,
 			getContext: () => ({
 				scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() { state.draws++; },
 			}),
@@ -42,7 +43,8 @@ function setup() {
 	state.view = {
 		file: { path: 'observatoire.md', stat: { size: note.length, mtime: 42 } },
 		getMode: () => 'preview',
-		contentEl: { querySelector: () => page, appendChild(canvas) { state.canvas = canvas; } },
+		contentEl: { addEventListener: page.addEventListener, removeEventListener: page.removeEventListener,
+			querySelector: () => page, appendChild(el) { if (el.getContext) state.canvas = el; else state.counter = el; } },
 	};
 	const plugin = new module.exports.default();
 	plugin.app = {
@@ -57,7 +59,7 @@ function setup() {
 	};
 	plugin.onload();
 	state.trace = (pointerType = 'pen') => {
-		const event = { pointerType, pointerId: 1, clientX: 10, clientY: 20 };
+		const event = { preventDefault() {}, pointerType, pointerId: 1, clientX: 10, clientY: 20 };
 		state.canvas.onpointerdown(event);
 		state.canvas.onpointermove({ ...event, clientX: 20 });
 		state.canvas.onpointerup(event);
@@ -190,4 +192,37 @@ test('ribbon opens ink and real mode changes or width changes close it', () => {
 	s.view.getMode = () => 'source';
 	s.events['layout-change']();
 	assert.equal(s.canvas, null);
+});
+
+test('selection blocked only while writing, count survives reopening', () => {
+	const s = setup();
+	s.toggle();
+	let stops = 0;
+	const e = { preventDefault() { stops++; } };
+	s.events.selectstart(e);
+	s.events.touchstart(e);
+	s.canvas.oncontextmenu(e);
+	assert.equal(stops, 3);
+	assert.equal(s.counter.textContent, '0 traits locaux');
+	s.trace();
+	assert.equal(s.counter.textContent, '1 trait local');
+	s.toggle();
+	assert.equal(s.events.selectstart, undefined);
+	assert.equal(s.events.touchstart, undefined);
+	assert.equal(s.counter, null);
+	s.toggle();
+	assert.equal(s.counter.textContent, '1 trait local');
+});
+
+test('batched pen samples persist and a cancelled stroke keeps the overlay open', () => {
+	const s = setup();
+	s.toggle();
+	const e = { pointerType: 'pen', pointerId: 7, clientX: 10, clientY: 20, preventDefault() {} };
+	s.canvas.onpointerdown(e);
+	s.canvas.onpointercancel(e);
+	assert.equal(s.writes, 0);
+	s.canvas.onpointerdown(e);
+	s.canvas.onpointermove({ ...e, getCoalescedEvents: () => [e, {...e, clientX: 35}] });
+	s.canvas.onpointerup(e);
+	assert.deepEqual([...s.storage.values()][0].strokes[0], [[5,130],[5,130],[30,130],[5,130]]);
 });
