@@ -30,7 +30,7 @@ export default class LocalInk extends Plugin {
 			const enable = toggle && !(same && writing);
 			stop();
 			try {
-				detach = attachInk(this.app, view, view.file, stop, enable);
+				detach = attachInk(this.app, view, view.file, stop, enable, () => update(true));
 				if (!detach) return;
 				active = view;
 				path = view.file.path;

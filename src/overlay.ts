@@ -1,25 +1,10 @@
 import { checkLayout, InkError, type Layout } from './layout';
 import { Notice, type App, type MarkdownView, type TFile } from 'obsidian';
 
-type Point = [number, number];
-type Stroke = Point[];
+import { colors, load, touches, type Mark, type Point } from './ink';
+import { toolbar } from './toolbar';
 
-function isStroke(value: unknown): value is Stroke {
-	return Array.isArray(value) && value.length > 0 &&
-		value.every((p: unknown) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
-}
-
-function load(value: unknown, layout: Layout): Stroke[] {
-	if (value === null || value === undefined) return [];
-	if (typeof value !== 'object' || !('layout' in value) ||
-		!('strokes' in value) || !Array.isArray(value.strokes) || !value.strokes.every(isStroke)) {
-		throw new InkError('D3 · Données de dessin invalides. Aucun écrasement.');
-	}
-	checkLayout(value.layout, layout);
-	return value.strokes;
-}
-
-export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () => void, writing: boolean) {
+export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () => void, writing: boolean, toggle: () => void) {
 	const page = view.contentEl.querySelector<HTMLElement>('.markdown-preview-view');
 	if (!page || !page.clientWidth || !page.clientHeight) throw new Error('No preview');
 	const key = 'local-markdown-ink:v1:' + file.path;
@@ -27,16 +12,24 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		page.scrollHeight, page.win.getComputedStyle(page).fontSize];
 	const measured = measure();
 	const layout = JSON.stringify(measured);
-	const strokes = load(app.loadLocalStorage(key), measured);
-	if (!writing && !strokes.length) return undefined;
+	let strokes = load(app.loadLocalStorage(key), measured);
+	let pointer: number | undefined;
+	const tools = toolbar(page.ownerDocument, writing, toggle, history, () => pointer !== undefined);
+	if (!writing && !strokes.length) {
+		view.contentEl.appendChild(tools.bar);
+		return () => tools.bar.remove();
+	}
 	const canvas = page.ownerDocument.createElement('canvas');
 	canvas.className = writing ? 'local-markdown-ink' : 'local-ink-reading';
 	const ctx = canvas.getContext('2d', { desynchronized: true });
 	if (!ctx) throw new Error('Canvas unavailable');
 
-	function draw(points: Stroke) {
+	function draw({ points, color, highlight }: Mark) {
 		const first = points[0];
 		if (!first || !ctx || !page) return;
+		ctx.strokeStyle = colors[color];
+		ctx.lineWidth = highlight ? 16 : 2;
+		ctx.globalAlpha = highlight ? 0.38 : 1;
 		ctx.beginPath();
 		ctx.moveTo(first[0] - page.scrollLeft, first[1] - page.scrollTop);
 		for (const [x, y] of points) ctx.lineTo(x - page.scrollLeft, y - page.scrollTop);
@@ -57,12 +50,40 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 
 	const counter = page.ownerDocument.createElement('span');
 	counter.className = 'local-ink-count';
+	const undo: Mark[][] = [], redo: Mark[][] = [];
 	const updateCount = () => {
+		tools.sync(undo.length > 0, redo.length > 0);
 		counter.textContent = strokes.length === 1 ? '1 trait local' : `${strokes.length} traits locaux`;
 	};
 	updateCount();
 	const prevent = (event: Event) => event.preventDefault();
-	let pointer: number | undefined;
+	function commit(next: Mark[], from?: Mark[][]) {
+		try {
+			checkLayout(layout, measure());
+			if (view.file !== file || key !== 'local-markdown-ink:v1:' + file.path) throw new Error('Note changed');
+			app.saveLocalStorage(key, {
+				layout, strokes: next.map(mark => mark.points),
+				styles: next.map(({ color, highlight }) => ({ color, highlight })),
+			});
+		} catch {
+			stop();
+			new Notice('Change not saved. Check note layout and local storage.');
+			return;
+		}
+		if (from) from.pop();
+		else redo.length = 0;
+		const stack = from === undo ? redo : undo;
+		stack.push(strokes);
+		if (stack.length > 50) stack.shift();
+		strokes = next;
+		updateCount();
+		if (from || tools.tool !== 'Stylo') paint();
+	}
+	function history(forward: boolean) {
+		const stack = forward ? redo : undo;
+		const next = stack[stack.length - 1];
+		if (next) commit(next, stack);
+	}
 	if (writing) {
 		const selection = page.ownerDocument.getSelection();
 		if (selection?.anchorNode && page.contains(selection.anchorNode)) selection.removeAllRanges();
@@ -70,7 +91,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		canvas.addEventListener('touchstart', prevent, { passive: false });
 		canvas.oncontextmenu = prevent;
 
-		let current: Stroke = [];
+		let current: Point[] = [];
 		let left = 0, top = 0, scrollX = 0, scrollY = 0;
 		const point = (event: PointerEvent): Point => [event.clientX - left + scrollX, event.clientY - top + scrollY];
 		canvas.onpointerdown = event => {
@@ -84,7 +105,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 			scrollX = page.scrollLeft;
 			scrollY = page.scrollTop;
 			current = [point(event)];
-			draw(current);
+			if (tools.tool !== 'Gomme') draw({ points: current, color: tools.color, highlight: tools.tool === 'Surligneur' });
 		};
 		const extend = (event: PointerEvent) => {
 			const last = current[current.length - 1];
@@ -97,7 +118,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 				current.push(next);
 				ctx.lineTo(next[0] - scrollX, next[1] - scrollY);
 			}
-			ctx.stroke();
+			if (tools.tool !== 'Gomme') ctx.stroke();
 		};
 		canvas.onpointermove = event => {
 			if (event.pointerId === pointer) extend(event);
@@ -106,17 +127,11 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 			if (event.pointerId !== pointer) return;
 			pointer = undefined;
 			extend(event);
-			try {
-				checkLayout(layout, measure());
-				if (view.file !== file || key !== 'local-markdown-ink:v1:' + file.path) {
-					throw new Error('Note changed');
-				}
-				app.saveLocalStorage(key, { layout, strokes: [...strokes, current] });
-				strokes.push(current);
-				updateCount();
-			} catch {
-				stop();
-				new Notice('Stroke not saved. Check note layout and local storage.');
+			if (tools.tool === 'Gomme') {
+				const remaining = strokes.filter(mark => !touches(mark, current));
+				if (remaining.length !== strokes.length) commit(remaining);
+			} else {
+				commit([...strokes, { points: current, color: tools.color, highlight: tools.tool === 'Surligneur' }]);
 			}
 		};
 		canvas.onpointercancel = event => {
@@ -128,6 +143,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	}
 	// Use only the visible area. Leave drawing mode before navigating.
 	view.contentEl.appendChild(canvas);
+	view.contentEl.appendChild(tools.bar);
 	if (writing) view.contentEl.appendChild(counter);
 	// Closing the iPad command palette can resize and scroll the same preview.
 	const refresh = () => {
@@ -157,6 +173,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		view.contentEl.removeEventListener('selectstart', prevent, true);
 		canvas.removeEventListener('touchstart', prevent);
 		if (writing) counter.remove();
+		tools.bar.remove();
 		canvas.remove();
 	};
 }
