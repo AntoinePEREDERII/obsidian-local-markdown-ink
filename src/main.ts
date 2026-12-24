@@ -1,3 +1,4 @@
+import { InkError } from './layout';
 import { MarkdownView, Notice, Plugin } from 'obsidian';
 import { attachInk } from './overlay';
 
@@ -25,7 +26,11 @@ export default class LocalInk extends Plugin {
 				}
 				try {
 					this.detach = attachInk(this.app, view, view.file, stop);
-				} catch {
+				} catch (error) {
+					if (error instanceof InkError) {
+						new Notice(error.message, 9000);
+						return;
+					}
 					new Notice('Cannot open local ink. Existing data left untouched.');
 				}
 			},

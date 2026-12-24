@@ -32,3 +32,9 @@ Le [modèle officiel Obsidian](https://github.com/obsidianmd/obsidian-sample-plu
 - Valider sur iPad le parcours Pencil, fermeture, rechargement et les contrôles de confidentialité ci-dessus.
 - Permettre le défilement au doigt et éprouver l’alignement après rotation, zoom et changement de police.
 - Ajouter effacement local, gestion du quota et récupération explicite des traits après modification ou renommage.
+
+## Si les traits ne réapparaissent pas
+
+Le cadre vert indique que le dessin est actif. Une variation de hauteur seule est tolérée à la réouverture. Si D3 signale une largeur différente, rétablir l’orientation et les volets d’origine puis relancer la commande. Si la police a changé, revenir au réglage précédent. En cas de changement de date ou de taille du fichier, les données restent masquées. Ne pas effacer le stockage de l’application.
+
+La double touche sur le corps du Pencil Pro et le pincement ne sont pas pris en charge. La commande **Toggle pen overlay** peut être associée à un raccourci clavier dans Obsidian.
