@@ -30,7 +30,7 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	const strokes = load(app.loadLocalStorage(key), measured);
 	const canvas = page.ownerDocument.createElement('canvas');
 	canvas.className = 'local-markdown-ink';
-	const ctx = canvas.getContext('2d');
+	const ctx = canvas.getContext('2d', { desynchronized: true });
 	if (!ctx) throw new Error('Canvas unavailable');
 
 	function draw(points: Stroke) {
@@ -54,27 +54,56 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 	};
 	paint();
 
+	const counter = page.ownerDocument.createElement('span');
+	counter.className = 'local-ink-count';
+	const updateCount = () => {
+		counter.textContent = strokes.length === 1 ? '1 trait local' : `${strokes.length} traits locaux`;
+	};
+	updateCount();
+	const prevent = (event: Event) => event.preventDefault();
+	const selection = page.ownerDocument.getSelection();
+	if (selection?.anchorNode && page.contains(selection.anchorNode)) selection.removeAllRanges();
+	view.contentEl.addEventListener('selectstart', prevent, true);
+	canvas.addEventListener('touchstart', prevent, { passive: false });
+	canvas.oncontextmenu = prevent;
+
 	let pointer: number | undefined;
 	let current: Stroke = [];
-	const point = (event: PointerEvent): Point => {
-		const bounds = canvas.getBoundingClientRect();
-		return [event.clientX - bounds.left + page.scrollLeft, event.clientY - bounds.top + page.scrollTop];
-	};
+	let left = 0, top = 0, scrollX = 0, scrollY = 0;
+	const point = (event: PointerEvent): Point => [event.clientX - left + scrollX, event.clientY - top + scrollY];
 	canvas.onpointerdown = event => {
+		event.preventDefault();
 		if (event.pointerType !== 'pen' || pointer !== undefined) return;
 		canvas.setPointerCapture(event.pointerId);
 		pointer = event.pointerId;
+		const bounds = canvas.getBoundingClientRect();
+		left = bounds.left;
+		top = bounds.top;
+		scrollX = page.scrollLeft;
+		scrollY = page.scrollTop;
 		current = [point(event)];
+		draw(current);
+	};
+	const extend = (event: PointerEvent) => {
+		const last = current[current.length - 1];
+		if (!last) return;
+		ctx.beginPath();
+		ctx.moveTo(last[0] - scrollX, last[1] - scrollY);
+		const samples = event.getCoalescedEvents?.();
+		for (const sample of samples?.length ? samples : [event]) {
+			const next = point(sample);
+			current.push(next);
+			ctx.lineTo(next[0] - scrollX, next[1] - scrollY);
+		}
+		ctx.stroke();
 	};
 	canvas.onpointermove = event => {
-		if (event.pointerId !== pointer) return;
-		current.push(point(event));
-		draw(current.slice(-2));
+		if (event.pointerId === pointer) extend(event);
 	};
 	canvas.onpointerup = event => {
 		if (event.pointerId !== pointer) return;
 		pointer = undefined;
-		current.push(point(event));
+		extend(event);
 		try {
 			checkLayout(layout, measure());
 			if (view.file !== file || key !== 'local-markdown-ink:v1:' + file.path) {
@@ -82,17 +111,21 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 			}
 			app.saveLocalStorage(key, { layout, strokes: [...strokes, current] });
 			strokes.push(current);
-			draw(current.slice(-2));
+			updateCount();
 		} catch {
 			stop();
 			new Notice('Stroke not saved. Check note layout and local storage.');
 		}
 	};
 	canvas.onpointercancel = event => {
-		if (event.pointerId === pointer) stop();
+		if (event.pointerId !== pointer) return;
+		pointer = undefined;
+		paint();
+		new Notice('Stroke interrupted. Draw it again.');
 	};
 	// Use only the visible area. Leave drawing mode before navigating.
 	view.contentEl.appendChild(canvas);
+	view.contentEl.appendChild(counter);
 	// Closing the iPad command palette can resize and scroll the same preview.
 	const refresh = () => {
 		try {
@@ -118,6 +151,9 @@ export function attachInk(app: App, view: MarkdownView, file: TFile, stop: () =>
 		app.vault.offref(modified);
 		resize.disconnect();
 		page.removeEventListener('scroll', refresh);
+		view.contentEl.removeEventListener('selectstart', prevent, true);
+		canvas.removeEventListener('touchstart', prevent);
+		counter.remove();
 		canvas.remove();
 	};
 }
