@@ -1,6 +1,6 @@
 # Confidentialité de la V0.1
 
-Le plugin superpose un canevas au rendu existant. Il n’appelle aucune API d’écriture du coffre, ne réécrit pas le Markdown et ne crée ni fichier compagnon ni data.json. L’installation manuelle des fichiers du plugin et les changements de configuration effectués par Obsidian sont distincts du tracé.
+À l’ouverture de la note active en lecture, le plugin consulte automatiquement les traits locaux associés à son chemin. Il superpose un canevas au rendu existant. Il n’appelle aucune API d’écriture du coffre, ne réécrit pas le Markdown et ne crée ni fichier compagnon ni data.json. L’installation manuelle des fichiers du plugin et les changements de configuration effectués par Obsidian sont distincts du tracé.
 
 ## Données locales
 

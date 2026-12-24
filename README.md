@@ -1,6 +1,6 @@
 # Local Markdown Ink
 
-Prototype pour écrire au Pencil sur une note Markdown déjà affichée en mode lecture dans Obsidian. Le bouton plume du ruban ou la commande **Toggle pen overlay** active ou ferme une couche de dessin rouge sur la partie visible. Chaque trait terminé est enregistré localement. Réactiver la commande pour retrouver les traits.
+Prototype pour écrire au Pencil sur une note Markdown déjà affichée en mode lecture dans Obsidian. Le bouton plume du ruban ou la commande **Toggle pen overlay** active ou désactive l’écriture sur la partie visible. Chaque trait terminé est enregistré localement. Les traits compatibles réapparaissent automatiquement dans la note active en mode lecture.
 
 **Fondation expérimentale, sans validation sur iPad.** Fermer la couche avant de faire défiler la note ou de suivre un lien. Le doigt ne dessine pas. Le changement de vue ferme la couche. Aucun outil de suppression pour l’instant. Une modification de la note ou de sa mise en page peut rendre les traits inaccessibles. Utiliser uniquement des notes fictives.
 
@@ -24,7 +24,7 @@ Le [modèle officiel Obsidian](https://github.com/obsidianmd/obsidian-sample-plu
 1. Préparer un coffre de test vide et local, sans synchronisation ni autre plugin communautaire, sous Obsidian 1.8.7 ou plus récent. Installer manuellement main.js, styles.css et manifest.json dans `.obsidian/plugins/local-markdown-ink/`. Copier [observatoire.md](fixtures/observatoire.md) dans ce coffre et activer le plugin.
 2. Après cette préparation, relever les fichiers et leurs empreintes, y compris les dossiers cachés. Comparer aussi le trafic avec et sans le plugin pour distinguer les activités de l’hôte.
 3. En mode lecture, lancer la commande, entourer Sélène au Pencil et poser la paume. Vérifier précision, latence, rejet du doigt, puis fermer la couche. Refaire après défilement. Vérifier aussi hors ligne.
-4. Quitter complètement Obsidian, rouvrir la même note et réactiver la commande. Vérifier l’alignement. Contrôler que le Markdown est identique octet par octet, sans écriture dans le coffre ni requête attribuable au plugin.
+4. Quitter complètement Obsidian, rouvrir la même note en lecture sans toucher à la plume. Vérifier l’alignement. Contrôler que le Markdown est identique octet par octet, sans écriture dans le coffre ni requête attribuable au plugin.
 5. Dans un essai distinct, changer l’orientation, puis insérer manuellement une ligne avant le titre. Vérifier le refus de relecture en cas de signature différente. Consigner les versions d’iPadOS, d’Obsidian et du Pencil et les éventuels décalages.
 
 ## Backlog V0.1
@@ -41,6 +41,6 @@ La double touche sur le corps du Pencil Pro et le pincement ne sont pas pris en 
 
 ## Retrouver les annotations
 
-Quitter le dessin masque les traits. Dans le même coffre sur le même appareil, rouvrir le même fichier en lecture et réactiver la plume. Le compteur affiche les traits chargés et augmente après chaque sauvegarde locale réussie. Vérifier ce nombre après redémarrage. Un nouveau coffre de test démarre avec son propre stockage. Ne pas déplacer la note, supprimer le coffre ou réinitialiser Obsidian pour tenter une récupération.
+Quitter le dessin laisse les traits visibles et rend la sélection de texte disponible. Dans le même coffre sur le même appareil, rouvrir le même fichier en lecture. La plume sert uniquement à écrire. Pendant le dessin, le compteur affiche les traits chargés et augmente après chaque sauvegarde locale réussie. Vérifier ce nombre après redémarrage. Un nouveau coffre de test démarre avec son propre stockage. Ne pas déplacer la note, supprimer le coffre ou réinitialiser Obsidian pour tenter une récupération.
 
 Pendant le dessin, la sélection de texte est bloquée dans la vue. Pour copier du texte, fermer la couche. Vérifier sur iPad les appuis prolongés, la paume et les petits traits rapides. Un trait annulé par le système doit être retracé.

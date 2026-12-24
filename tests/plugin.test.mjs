@@ -6,8 +6,8 @@ import { runInNewContext } from 'node:vm';
 const bundle = readFileSync('main.js', 'utf8');
 const note = readFileSync('fixtures/observatoire.md', 'utf8');
 
-function setup() {
-	const state = { storage: new Map(), draws: 0, notices: [], writes: 0 };
+function setup(storage = new Map()) {
+	const state = { storage, draws: 0, notices: [], writes: 0 };
 	const module = {};
 	state.events = {};
 	class Plugin {
@@ -19,7 +19,12 @@ function setup() {
 	class Notice {
 		constructor(message) { state.notices.push(message); }
 	}
+	state.flush = () => state.frame?.();
 	runInNewContext(bundle, {
+		window: {
+			requestAnimationFrame(fn) { state.frame = () => { state.frame = null; fn(); }; return 1; },
+			cancelAnimationFrame() { state.frame = null; },
+		},
 		module,
 		require(name) {
 			assert.equal(name, 'obsidian');
@@ -48,7 +53,7 @@ function setup() {
 	};
 	const plugin = new module.exports.default();
 	plugin.app = {
-		workspace: { on(name, fn) { state.events[name] = fn; }, getActiveViewOfType: () => state.view },
+		workspace: { onLayoutReady(fn) { fn(); }, on(name, fn) { state.events[name] = fn; }, getActiveViewOfType: () => state.view },
 		vault: { on() {}, offref() {} },
 		loadLocalStorage: key => structuredClone(state.storage.get(key)),
 		saveLocalStorage(key, data) {
@@ -58,6 +63,7 @@ function setup() {
 		},
 	};
 	plugin.onload();
+	state.flush();
 	state.trace = (pointerType = 'pen') => {
 		const event = { preventDefault() {}, pointerType, pointerId: 1, clientX: 10, clientY: 20 };
 		state.canvas.onpointerdown(event);
@@ -87,7 +93,7 @@ test('only pen strokes persist, with scroll offset, then replay on reopen', () =
 	assert.deepEqual(data.strokes, [[[5,130],[15,130],[5,130]]]);
 	assert.ok(!JSON.stringify(data).includes('Sélène'));
 	s.toggle();
-	assert.equal(s.canvas, null);
+	assert.equal(s.canvas.className, 'local-ink-reading');
 	s.draws = 0;
 	s.toggle();
 	assert.equal(s.draws, 1);
@@ -169,7 +175,7 @@ test('keyboard dismissal keeps ink active on the same reading view', () => {
 	s.toggle();
 	const page = s.view.contentEl.querySelector();
 	page.clientHeight = page.scrollHeight = 1024;
-	s.events['layout-change']();
+	s.events['layout-change'](); s.flush();
 	s.resize();
 	s.events.scroll();
 	assert.equal(s.canvas.height, 1024);
@@ -177,8 +183,8 @@ test('keyboard dismissal keeps ink active on the same reading view', () => {
 	assert.equal(s.writes, 1);
 	s.events['file-open']();
 	s.ribbon();
-	assert.equal(s.canvas, null);
-	assert.equal(s.events.scroll, undefined);
+	assert.equal(s.canvas.className, 'local-ink-reading');
+	assert.equal(typeof s.events.scroll, 'function');
 });
 
 test('ribbon opens ink and real mode changes or width changes close it', () => {
@@ -190,7 +196,7 @@ test('ribbon opens ink and real mode changes or width changes close it', () => {
 	assert.equal(s.canvas, null);
 	s.ribbon();
 	s.view.getMode = () => 'source';
-	s.events['layout-change']();
+	s.events['layout-change'](); s.flush();
 	assert.equal(s.canvas, null);
 });
 
@@ -225,4 +231,34 @@ test('batched pen samples persist and a cancelled stroke keeps the overlay open'
 	s.canvas.onpointermove({ ...e, getCoalescedEvents: () => [e, {...e, clientX: 35}] });
 	s.canvas.onpointerup(e);
 	assert.deepEqual([...s.storage.values()][0].strokes[0], [[5,130],[5,130],[30,130],[5,130]]);
+});
+
+test('automatic reading on startup and mode switch never intercepts input or saves', () => {
+	const first = setup();
+	first.toggle();
+	first.trace();
+	first.stop();
+	const s = setup(first.storage);
+	assert.equal(s.draws, 1);
+	assert.equal(s.canvas.className, 'local-ink-reading');
+	assert.equal(s.canvas.onpointerdown, undefined);
+	assert.equal(s.events.selectstart, undefined);
+	s.events.scroll();
+	assert.equal(s.draws, 2);
+	s.view.getMode = () => 'source';
+	s.events['layout-change'](); s.flush();
+	assert.equal(s.canvas, null);
+	s.view.getMode = () => 'preview';
+	s.events['layout-change'](); s.flush();
+	assert.equal(s.draws, 3);
+	s.view.file.path = 'autre.md';
+	s.events['file-open'](); s.flush();
+	assert.equal(s.canvas, null);
+	s.view.file.path = 'observatoire.md';
+	s.events['file-open'](); s.flush();
+	assert.equal(s.draws, 4);
+	assert.equal(s.writes, 0);
+	s.events['layout-change']();
+	s.stop(); s.flush();
+	assert.equal(s.canvas, null);
 });
